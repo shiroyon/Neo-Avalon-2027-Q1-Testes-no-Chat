@@ -5,6 +5,60 @@
   padding: 4px 0;
 }
 
+.neoav-2027-q1-testes-no-chat-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  border-bottom: 1px solid var(--color-border-light-tertiary, rgba(255, 255, 255, 0.18));
+  padding-bottom: 6px;
+}
+
+.neoav-2027-q1-testes-no-chat-tab {
+  padding: 5px 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: rgba(128, 128, 128, 0.14);
+  color: inherit;
+  opacity: 0.78;
+}
+
+.neoav-2027-q1-testes-no-chat-tab:hover {
+  opacity: 1;
+}
+
+.neoav-2027-q1-testes-no-chat-tab.is-active {
+  opacity: 1;
+  border-color: var(--color-border-highlight, #ff6400);
+  background: rgba(255, 100, 0, 0.16);
+}
+
+.neoav-2027-q1-testes-no-chat-tab-panel {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.neoav-2027-q1-testes-no-chat-tab-panel.is-active {
+  display: flex;
+}
+
+.neoav-2027-q1-testes-no-chat-warning {
+  padding: 8px 10px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 160, 0, 0.45);
+  background: rgba(255, 160, 0, 0.12);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
 .neoav-2027-q1-testes-no-chat-actor {
   font-size: 12px;
   opacity: 0.85;
