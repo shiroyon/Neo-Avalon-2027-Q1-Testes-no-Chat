@@ -1,6 +1,4 @@
 const MODULE_ID = "neoav-2027-q1-testes-no-chat";
-const BAR_ID = `${MODULE_ID}-bar`;
-const BTN_CLASS = `${MODULE_ID}-btn`;
 
 const ATTRIBUTES = {
   corpo: "Corpo",
@@ -613,73 +611,81 @@ async function openAttributesDialog() {
 }
 
 /* ============================================================================
- * Injeção dos botões acima da caixa de mensagem do chat (Foundry v14)
+ * Menu na Barra Lateral Esquerda (SceneControls - Foundry v14)
  * ========================================================================== */
 
-function findChatInputContainer(root) {
-  const scope = root instanceof HTMLElement ? root : document;
-  const direct =
-    scope.querySelector("#chat-form") ??
-    scope.querySelector("form.chat-form") ??
-    scope.querySelector(".chat-form") ??
-    scope.querySelector("[data-application-part='input']");
-  if (direct) return direct;
-
-  const inputEl =
-    scope.querySelector("prose-mirror") ??
-    scope.querySelector("textarea.chat-input") ??
-    scope.querySelector("#chat-message") ??
-    scope.querySelector("textarea");
-  return inputEl?.closest("form, [data-application-part], div") ?? inputEl?.parentElement ?? null;
+async function runAction(handler) {
+  try {
+    await handler();
+  } catch (err) {
+    console.error(`[${MODULE_ID}] Erro ao executar ação:`, err);
+    ui.notifications?.error(`Erro no módulo ${MODULE_ID}: ${err?.message ?? err}`);
+  }
 }
 
-function createActionButton(label, iconClass, handler) {
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = BTN_CLASS;
-  btn.innerHTML = `<i class="${iconClass}"></i> ${label}`;
-  btn.addEventListener("click", async (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    try {
-      await handler();
-    } catch (err) {
-      console.error(`[${MODULE_ID}] Erro ao executar ação:`, err);
-      ui.notifications?.error(`Erro no módulo ${MODULE_ID}: ${err?.message ?? err}`);
+Hooks.on("getSceneControlButtons", (controls) => {
+  const tokenControl = controls.tokens ?? controls.token;
+  const tokensOrder = Number.isFinite(tokenControl?.order) ? tokenControl.order : 0;
+
+  for (const control of Object.values(controls)) {
+    if (Number.isFinite(control?.order) && control.order > tokensOrder) {
+      control.order += 1;
     }
-  });
-  return btn;
-}
+  }
 
-function injectChatButtons(root) {
-  const container = findChatInputContainer(root);
-  if (!container || !container.parentElement) return;
-
-  const existing = container.parentElement.querySelector(`#${BAR_ID}`);
-  if (existing) return;
-
-  const bar = document.createElement("div");
-  bar.id = BAR_ID;
-
-  const d20Btn = createActionButton("Teste d20", "fa-solid fa-dice-d20", openD20Dialog);
-  const skillBtn = createActionButton("Perícia", "fa-solid fa-list-check", openSkillDialog);
-  const attrBtn = createActionButton("Atributos", "fa-solid fa-user", openAttributesDialog);
-  const resBtn = createActionButton("Resistência", "fa-solid fa-shield-halved", openResistanceDialog);
-
-  bar.append(d20Btn, skillBtn, attrBtn, resBtn);
-  container.parentElement.insertBefore(bar, container);
-}
-
-Hooks.on("renderChatLog", (_app, html) => {
-  const root = html?.[0] ?? html;
-  injectChatButtons(root);
-});
-
-Hooks.on("renderChatInput", (_app, html) => {
-  const root = html?.[0] ?? html;
-  injectChatButtons(root);
-});
-
-Hooks.once("ready", () => {
-  injectChatButtons(ui.chat?.element ?? document);
+  controls.rolamentos = {
+    name: "rolamentos",
+    title: "Rolamentos",
+    icon: "fa-solid fa-dice-d20",
+    order: tokensOrder + 1,
+    visible: true,
+    activeTool: "d20",
+    onChange: () => {},
+    tools: {
+      d20: {
+        name: "d20",
+        title: "Teste d20",
+        icon: "fa-solid fa-dice-d20",
+        order: 0,
+        button: true,
+        visible: true,
+        onChange: () => {
+          void runAction(openD20Dialog);
+        }
+      },
+      skill: {
+        name: "skill",
+        title: "Perícia",
+        icon: "fa-solid fa-list-check",
+        order: 1,
+        button: true,
+        visible: true,
+        onChange: () => {
+          void runAction(openSkillDialog);
+        }
+      },
+      resistance: {
+        name: "resistance",
+        title: "Resistência",
+        icon: "fa-solid fa-shield-halved",
+        order: 2,
+        button: true,
+        visible: true,
+        onChange: () => {
+          void runAction(openResistanceDialog);
+        }
+      },
+      attributes: {
+        name: "attributes",
+        title: "Atributos",
+        icon: "fa-solid fa-user",
+        order: 3,
+        button: true,
+        visible: true,
+        onChange: () => {
+          void runAction(openAttributesDialog);
+        }
+      }
+    }
+  };
 });
