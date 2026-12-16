@@ -1,10 +1,11 @@
 {
   "NEOAV_2027_Q1_TESTES_NO_CHAT": {
     "Title": "Neo Avalon 2027 Q1 Testes no Chat",
+    "MenuRolamentos": "Rolamentos",
     "BtnD20": "Teste d20",
     "BtnSkill": "Perícia",
-    "BtnAttributes": "Atributos",
     "BtnResistance": "Resistência",
+    "BtnAttributes": "Atributos",
     "NoActorWarning": "Selecione um token no mapa ou vincule um personagem ao seu usuário antes de rolar.",
     "RollButton": "Rolar",
     "CancelButton": "Cancelar"
