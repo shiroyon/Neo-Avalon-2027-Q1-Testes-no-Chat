@@ -55,6 +55,9 @@ const RESISTANCES = {
   vigor: { label: "Vigor", keys: ["res_vigor", "vigor", "vig"] }
 };
 
+const NO_ACTOR_MSG =
+  "Selecione um token no mapa ou vincule um personagem ao seu usuário.";
+
 /* ============================================================================
  * Utilitários
  * ========================================================================== */
@@ -145,65 +148,15 @@ function getSkillLabels(actor) {
 }
 
 /* ============================================================================
- * Diálogos e Rolagens (DialogV2 - Foundry v14)
+ * Construtores das Abas (Diálogo Único - Foundry v14)
  * ========================================================================== */
 
-async function openRollDialog({ title, actor, content, bindPreview, onRoll }) {
-  const DialogV2 = foundry?.applications?.api?.DialogV2;
-  if (!DialogV2?.wait) {
-    ui.notifications.error("DialogV2 não disponível nesta versão do Foundry VTT.");
-    return;
-  }
-
-  const submittedData = await DialogV2.wait({
-    window: { title },
-    position: { width: 420 },
-    content: `<div class="${MODULE_ID}-dialog">${content}</div>`,
-    rejectClose: false,
-    buttons: [
-      {
-        action: "roll",
-        label: "Rolar",
-        icon: "fa-solid fa-dice-d20",
-        default: true,
-        callback: (_event, button) => {
-          const form = button.form ?? button.closest("form");
-          return form ? new FormData(form) : null;
-        }
-      },
-      {
-        action: "cancel",
-        label: "Cancelar",
-        icon: "fa-solid fa-times"
-      }
-    ],
-    render: (_event, dialog) => {
-      const root = dialog?.element ?? dialog;
-      const form = root?.querySelector("form") ?? root?.querySelector(`.${MODULE_ID}-dialog`);
-      if (!form) return;
-      const update = () => bindPreview(form);
-      form.addEventListener("input", update);
-      form.addEventListener("change", update);
-      update();
-    }
-  });
-
-  if (!submittedData || submittedData === "cancel") return;
-
-  const { formula, flavor } = onRoll(submittedData);
-  const roll = new Roll(formula);
-  await roll.evaluate();
-  await roll.toMessage({
-    speaker: ChatMessage.getSpeaker({ actor }),
-    flavor
-  });
-}
-
-async function openD20Dialog() {
-  const actor = getActiveActor();
+function buildD20Section(actor) {
   if (!actor) {
-    ui.notifications.warn("Selecione um token no mapa ou vincule um personagem ao seu usuário.");
-    return;
+    return {
+      html: `<div class="${MODULE_ID}-warning">${escapeHtml(NO_ACTOR_MSG)}</div>`,
+      compute: () => null
+    };
   }
 
   const bt = readNumberProp(actor, "bt");
@@ -227,45 +180,45 @@ async function openD20Dialog() {
     Object.entries(ROLL_MODES).map(([key, { label }]) => [key, label])
   );
 
-  const content = `
+  const html = `
     <div class="${MODULE_ID}-actor">Personagem: <strong>${escapeHtml(actor.name)}</strong></div>
     <div class="${MODULE_ID}-field">
       <label for="${MODULE_ID}-d20-attr">Atributo</label>
-      <select id="${MODULE_ID}-d20-attr" name="attribute">${buildOptionsHtml(attrOptions, "none")}</select>
+      <select id="${MODULE_ID}-d20-attr" name="d20_attribute">${buildOptionsHtml(attrOptions, "none")}</select>
     </div>
     <div class="${MODULE_ID}-field">
       <label for="${MODULE_ID}-d20-training">Treinamento (BT: ${bt})</label>
-      <select id="${MODULE_ID}-d20-training" name="training">${buildOptionsHtml(trainingOptions, "untrained")}</select>
+      <select id="${MODULE_ID}-d20-training" name="d20_training">${buildOptionsHtml(trainingOptions, "untrained")}</select>
     </div>
     <label class="${MODULE_ID}-checkbox">
-      <input type="checkbox" name="useHalfLevel" checked />
+      <input type="checkbox" name="d20_useHalfLevel" checked />
       <span>Soma metade do nível? (${formatSigned(halfLevel)})</span>
     </label>
     <div class="${MODULE_ID}-field">
       <label for="${MODULE_ID}-d20-mode">Modo de Rolagem</label>
-      <select id="${MODULE_ID}-d20-mode" name="mode">${buildOptionsHtml(modeOptions, "normal")}</select>
+      <select id="${MODULE_ID}-d20-mode" name="d20_mode">${buildOptionsHtml(modeOptions, "normal")}</select>
     </div>
     <div class="${MODULE_ID}-field">
       <label for="${MODULE_ID}-d20-bonus">Bônus Manual</label>
-      <input id="${MODULE_ID}-d20-bonus" type="number" name="bonus" value="0" step="1" />
+      <input id="${MODULE_ID}-d20-bonus" type="number" name="d20_bonus" value="0" step="1" />
     </div>
     <div class="${MODULE_ID}-field">
       <label for="${MODULE_ID}-d20-label">Rótulo Personalizado</label>
-      <input id="${MODULE_ID}-d20-label" type="text" name="customLabel" placeholder="Ex.: Iniciativa, Resistência..." />
+      <input id="${MODULE_ID}-d20-label" type="text" name="d20_customLabel" placeholder="Ex.: Iniciativa, Resistência..." />
     </div>
     <div class="${MODULE_ID}-field">
       <label>Prévia da Fórmula</label>
-      <div class="${MODULE_ID}-preview" data-preview></div>
+      <div class="${MODULE_ID}-preview" data-preview="d20"></div>
     </div>
   `;
 
-  const computeD20 = (getVal) => {
-    const attrKey = getVal("attribute") || "none";
-    const trainingKey = getVal("training") || "untrained";
-    const modeKey = getVal("mode") || "normal";
-    const useHalfLevel = Boolean(getVal("useHalfLevel"));
-    const manualBonus = Number(getVal("bonus")) || 0;
-    const customLabel = String(getVal("customLabel") || "").trim();
+  const compute = (getVal) => {
+    const attrKey = getVal("d20_attribute") || "none";
+    const trainingKey = getVal("d20_training") || "untrained";
+    const modeKey = getVal("d20_mode") || "normal";
+    const useHalfLevel = Boolean(getVal("d20_useHalfLevel"));
+    const manualBonus = Number(getVal("d20_bonus")) || 0;
+    const customLabel = String(getVal("d20_customLabel") || "").trim();
 
     const attrVal = attrKey === "none" ? 0 : readNumberProp(actor, attrKey);
     const tier = TRAINING_TIERS[trainingKey] ?? TRAINING_TIERS.untrained;
@@ -279,34 +232,21 @@ async function openD20Dialog() {
       { value: manualBonus, tag: "Bônus" }
     ]);
 
-    const baseTitle = customLabel || (attrKey !== "none" ? `Teste de ${D20_ATTRIBUTES[attrKey]}` : "Teste d20");
+    const baseTitle =
+      customLabel || (attrKey !== "none" ? `Teste de ${D20_ATTRIBUTES[attrKey]}` : "Teste d20");
     const flavor = `<strong>${escapeHtml(baseTitle)}</strong> <small>(${escapeHtml(ROLL_MODES[modeKey]?.label ?? "Normal")})</small>`;
     return { formula, flavor };
   };
 
-  await openRollDialog({
-    title: "Teste d20",
-    actor,
-    content,
-    bindPreview: (form) => {
-      const previewEl = form.querySelector("[data-preview]");
-      if (!previewEl) return;
-      const { formula } = computeD20((name) => {
-        const el = form.querySelector(`[name="${name}"]`);
-        return el?.type === "checkbox" ? el.checked : el?.value;
-      });
-      previewEl.textContent = formula;
-    },
-    onRoll: (formData) =>
-      computeD20((name) => (name === "useHalfLevel" ? formData.has(name) : formData.get(name)))
-  });
+  return { html, compute };
 }
 
-async function openSkillDialog() {
-  const actor = getActiveActor();
+function buildSkillSection(actor) {
   if (!actor) {
-    ui.notifications.warn("Selecione um token no mapa ou vincule um personagem ao seu usuário.");
-    return;
+    return {
+      html: `<div class="${MODULE_ID}-warning">${escapeHtml(NO_ACTOR_MSG)}</div>`,
+      compute: () => null
+    };
   }
 
   const skillLabels = getSkillLabels(actor);
@@ -329,40 +269,40 @@ async function openSkillDialog() {
     Object.entries(ROLL_MODES).map(([key, { label }]) => [key, label])
   );
 
-  const content = `
+  const html = `
     <div class="${MODULE_ID}-actor">Personagem: <strong>${escapeHtml(actor.name)}</strong></div>
     <div class="${MODULE_ID}-field">
       <label for="${MODULE_ID}-skill-key">Perícia</label>
-      <select id="${MODULE_ID}-skill-key" name="skill">${buildOptionsHtml(skillOptions, "atn")}</select>
+      <select id="${MODULE_ID}-skill-key" name="skill_key">${buildOptionsHtml(skillOptions, "atn")}</select>
     </div>
     <div class="${MODULE_ID}-field">
       <label for="${MODULE_ID}-skill-attr">Atributo</label>
-      <select id="${MODULE_ID}-skill-attr" name="attribute">${buildOptionsHtml(attrOptions, "sentidos")}</select>
+      <select id="${MODULE_ID}-skill-attr" name="skill_attribute">${buildOptionsHtml(attrOptions, "sentidos")}</select>
     </div>
     <div class="${MODULE_ID}-field">
       <label for="${MODULE_ID}-skill-mode">Modo de Rolagem</label>
-      <select id="${MODULE_ID}-skill-mode" name="mode">${buildOptionsHtml(modeOptions, "normal")}</select>
+      <select id="${MODULE_ID}-skill-mode" name="skill_mode">${buildOptionsHtml(modeOptions, "normal")}</select>
     </div>
     <div class="${MODULE_ID}-field">
       <label for="${MODULE_ID}-skill-bonus">Bônus Manual</label>
-      <input id="${MODULE_ID}-skill-bonus" type="number" name="bonus" value="0" step="1" />
+      <input id="${MODULE_ID}-skill-bonus" type="number" name="skill_bonus" value="0" step="1" />
     </div>
     <div class="${MODULE_ID}-field">
       <label for="${MODULE_ID}-skill-label">Rótulo Personalizado</label>
-      <input id="${MODULE_ID}-skill-label" type="text" name="customLabel" placeholder="Opcional..." />
+      <input id="${MODULE_ID}-skill-label" type="text" name="skill_customLabel" placeholder="Opcional..." />
     </div>
     <div class="${MODULE_ID}-field">
       <label>Prévia da Fórmula</label>
-      <div class="${MODULE_ID}-preview" data-preview></div>
+      <div class="${MODULE_ID}-preview" data-preview="skill"></div>
     </div>
   `;
 
-  const computeSkill = (getVal) => {
-    const skillKey = getVal("skill") || "atn";
-    const attrKey = getVal("attribute") || "sentidos";
-    const modeKey = getVal("mode") || "normal";
-    const manualBonus = Number(getVal("bonus")) || 0;
-    const customLabel = String(getVal("customLabel") || "").trim();
+  const compute = (getVal) => {
+    const skillKey = getVal("skill_key") || "atn";
+    const attrKey = getVal("skill_attribute") || "sentidos";
+    const modeKey = getVal("skill_mode") || "normal";
+    const manualBonus = Number(getVal("skill_bonus")) || 0;
+    const customLabel = String(getVal("skill_customLabel") || "").trim();
 
     const skillName = skillLabels[skillKey] ?? skillKey;
     const attrName = ATTRIBUTES[attrKey] ?? attrKey;
@@ -381,25 +321,15 @@ async function openSkillDialog() {
     return { formula, flavor };
   };
 
-  await openRollDialog({
-    title: "Teste de Perícia",
-    actor,
-    content,
-    bindPreview: (form) => {
-      const previewEl = form.querySelector("[data-preview]");
-      if (!previewEl) return;
-      const { formula } = computeSkill((name) => form.querySelector(`[name="${name}"]`)?.value);
-      previewEl.textContent = formula;
-    },
-    onRoll: (formData) => computeSkill((name) => formData.get(name))
-  });
+  return { html, compute };
 }
 
-async function openResistanceDialog() {
-  const actor = getActiveActor();
+function buildResistanceSection(actor) {
   if (!actor) {
-    ui.notifications.warn("Selecione um token no mapa ou vincule um personagem ao seu usuário.");
-    return;
+    return {
+      html: `<div class="${MODULE_ID}-warning">${escapeHtml(NO_ACTOR_MSG)}</div>`,
+      compute: () => null
+    };
   }
 
   const resistanceOptions = Object.fromEntries(
@@ -413,35 +343,35 @@ async function openResistanceDialog() {
     Object.entries(ROLL_MODES).map(([key, { label }]) => [key, label])
   );
 
-  const content = `
+  const html = `
     <div class="${MODULE_ID}-actor">Personagem: <strong>${escapeHtml(actor.name)}</strong></div>
     <div class="${MODULE_ID}-field">
       <label for="${MODULE_ID}-res-key">Resistência</label>
-      <select id="${MODULE_ID}-res-key" name="resistance">${buildOptionsHtml(resistanceOptions, "esquiva")}</select>
+      <select id="${MODULE_ID}-res-key" name="res_key">${buildOptionsHtml(resistanceOptions, "esquiva")}</select>
     </div>
     <div class="${MODULE_ID}-field">
       <label for="${MODULE_ID}-res-mode">Modo de Rolagem</label>
-      <select id="${MODULE_ID}-res-mode" name="mode">${buildOptionsHtml(modeOptions, "normal")}</select>
+      <select id="${MODULE_ID}-res-mode" name="res_mode">${buildOptionsHtml(modeOptions, "normal")}</select>
     </div>
     <div class="${MODULE_ID}-field">
       <label for="${MODULE_ID}-res-bonus">Bônus Manual</label>
-      <input id="${MODULE_ID}-res-bonus" type="number" name="bonus" value="0" step="1" />
+      <input id="${MODULE_ID}-res-bonus" type="number" name="res_bonus" value="0" step="1" />
     </div>
     <div class="${MODULE_ID}-field">
       <label for="${MODULE_ID}-res-label">Rótulo Personalizado</label>
-      <input id="${MODULE_ID}-res-label" type="text" name="customLabel" placeholder="Opcional..." />
+      <input id="${MODULE_ID}-res-label" type="text" name="res_customLabel" placeholder="Opcional..." />
     </div>
     <div class="${MODULE_ID}-field">
       <label>Prévia da Fórmula</label>
-      <div class="${MODULE_ID}-preview" data-preview></div>
+      <div class="${MODULE_ID}-preview" data-preview="resistance"></div>
     </div>
   `;
 
-  const computeResistance = (getVal) => {
-    const resKey = getVal("resistance") || "esquiva";
-    const modeKey = getVal("mode") || "normal";
-    const manualBonus = Number(getVal("bonus")) || 0;
-    const customLabel = String(getVal("customLabel") || "").trim();
+  const compute = (getVal) => {
+    const resKey = getVal("res_key") || "esquiva";
+    const modeKey = getVal("res_mode") || "normal";
+    const manualBonus = Number(getVal("res_bonus")) || 0;
+    const customLabel = String(getVal("res_customLabel") || "").trim();
 
     const resEntry = RESISTANCES[resKey] ?? RESISTANCES.esquiva;
     const resVal = readFirstNumberProp(actor, resEntry.keys);
@@ -457,64 +387,20 @@ async function openResistanceDialog() {
     return { formula, flavor };
   };
 
-  await openRollDialog({
-    title: "Teste de Resistência",
-    actor,
-    content,
-    bindPreview: (form) => {
-      const previewEl = form.querySelector("[data-preview]");
-      if (!previewEl) return;
-      const { formula } = computeResistance((name) => form.querySelector(`[name="${name}"]`)?.value);
-      previewEl.textContent = formula;
-    },
-    onRoll: (formData) => computeResistance((name) => formData.get(name))
-  });
+  return { html, compute };
 }
 
-async function openAttributesDialog() {
-  const DialogV2 = foundry?.applications?.api?.DialogV2;
-  if (!DialogV2?.wait) {
-    ui.notifications.error("DialogV2 não disponível nesta versão do Foundry VTT.");
-    return;
-  }
+function buildAttributesSection() {
+  return `
+    <div style="display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0;">
+      <label for="atr-suplente" style="margin: 0; line-height: 1.2; white-space: nowrap; cursor: pointer;">Incluir Suplente (sétima rolagem)</label>
+      <input type="checkbox" id="atr-suplente" name="atr_suplente" style="margin: 0; flex: 0 0 auto;" />
+    </div>
+  `;
+}
 
-  const escolha = await DialogV2.wait({
-    window: {
-      title: "Rolagem de Atributos (4d6dl1)",
-      icon: "fa-solid fa-dice-d6"
-    },
-    position: {
-      width: 360
-    },
-    content: `
-      <div style="display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0;">
-        <label for="atr-suplente" style="margin: 0; line-height: 1.2; white-space: nowrap; cursor: pointer;">Incluir Suplente (sétima rolagem)</label>
-        <input type="checkbox" id="atr-suplente" name="suplente" style="margin: 0; flex: 0 0 auto;" />
-      </div>
-    `,
-    buttons: [
-      {
-        action: "rolar",
-        label: "Rolar",
-        icon: "fa-solid fa-dice",
-        default: true,
-        callback: (_event, button) => ({
-          action: "rolar",
-          suplente: button.form?.elements.suplente?.checked ?? false
-        })
-      },
-      {
-        action: "cancelar",
-        label: "Cancelar",
-        icon: "fa-solid fa-xmark"
-      }
-    ],
-    rejectClose: false
-  });
-
-  if (!escolha || escolha.action !== "rolar") return;
-
-  const quantidade = escolha.suplente ? 7 : 6;
+async function rollAttributes(suplente) {
+  const quantidade = suplente ? 7 : 6;
   const rolls = [];
   for (let i = 0; i < quantidade; i++) {
     const roll = new Roll("4d6dl1");
@@ -550,7 +436,7 @@ async function openAttributesDialog() {
   let notaSuplente = "";
   let linhaSomaSuplente = "";
 
-  if (escolha.suplente) {
+  if (suplente) {
     notaSuplente = `<p style="font-size: 0.85em; margin-bottom: 6px; line-height: 1.25;">Se a Soma dos Atributos for inferior a 6, troque o menor valor pelo Suplente e faça a soma novamente. Se a nova soma ainda for insatisfatória, role novamente.</p>`;
 
     const valorSuplente = rolls[6].total;
@@ -595,7 +481,7 @@ async function openAttributesDialog() {
 
   const message = new ChatMessage({
     speaker: ChatMessage.getSpeaker(),
-    flavor: escolha.suplente
+    flavor: suplente
       ? "Rolagem de Atributos (6× 4d6dl1 + Suplente)"
       : "Rolagem de Atributos (6× 4d6dl1)",
     content: resumoHtml,
@@ -610,8 +496,165 @@ async function openAttributesDialog() {
   await ChatMessage.create(messageData);
 }
 
+async function openRollsDialog() {
+  const DialogV2 = foundry?.applications?.api?.DialogV2;
+  if (!DialogV2?.wait) {
+    ui.notifications.error("DialogV2 não disponível nesta versão do Foundry VTT.");
+    return;
+  }
+
+  const actor = getActiveActor();
+  const d20Section = buildD20Section(actor);
+  const skillSection = buildSkillSection(actor);
+  const resistanceSection = buildResistanceSection(actor);
+  const attributesHtml = buildAttributesSection();
+
+  const tabs = [
+    { id: "d20", label: "Teste d20", content: d20Section.html },
+    { id: "skill", label: "Perícia", content: skillSection.html },
+    { id: "resistance", label: "Resistência", content: resistanceSection.html },
+    { id: "attributes", label: "Atributos", content: attributesHtml }
+  ];
+
+  const defaultTab = "d20";
+
+  const tabsNavHtml = tabs
+    .map(({ id, label }) => {
+      const isActive = id === defaultTab;
+      return `<button type="button" class="${MODULE_ID}-tab${isActive ? " is-active" : ""}" data-tab="${id}" role="tab" aria-selected="${isActive}">${escapeHtml(label)}</button>`;
+    })
+    .join("");
+
+  const tabsPanelsHtml = tabs
+    .map(({ id, content }) => {
+      const isActive = id === defaultTab;
+      return `<section class="${MODULE_ID}-tab-panel${isActive ? " is-active" : ""}" data-tab-panel="${id}" role="tabpanel">${content}</section>`;
+    })
+    .join("");
+
+  const dialogContent = `
+    <div class="${MODULE_ID}-dialog">
+      <input type="hidden" name="activeTab" value="${defaultTab}" />
+      <nav class="${MODULE_ID}-tabs" role="tablist">${tabsNavHtml}</nav>
+      ${tabsPanelsHtml}
+    </div>
+  `;
+
+  const submitted = await DialogV2.wait({
+    window: {
+      title: "Rolamentos",
+      icon: "fa-solid fa-dice-d20"
+    },
+    position: { width: 420 },
+    content: dialogContent,
+    rejectClose: false,
+    buttons: [
+      {
+        action: "roll",
+        label: "Rolar",
+        icon: "fa-solid fa-dice-d20",
+        default: true,
+        callback: (_event, button) => {
+          const form = button.form ?? button.closest("form");
+          return form ? { action: "roll", formData: new FormData(form) } : null;
+        }
+      },
+      {
+        action: "cancel",
+        label: "Cancelar",
+        icon: "fa-solid fa-xmark"
+      }
+    ],
+    render: (_event, dialog) => {
+      const root = dialog?.element ?? dialog;
+      const form = root?.querySelector("form") ?? root?.querySelector(`.${MODULE_ID}-dialog`);
+      if (!form) return;
+
+      const activeTabInput = form.querySelector('input[name="activeTab"]');
+      const tabButtons = Array.from(form.querySelectorAll(`.${MODULE_ID}-tab`));
+      const tabPanels = Array.from(form.querySelectorAll(`.${MODULE_ID}-tab-panel`));
+
+      const getFormVal = (name) => {
+        const el = form.querySelector(`[name="${name}"]`);
+        return el?.type === "checkbox" ? el.checked : el?.value;
+      };
+
+      const updatePreviews = () => {
+        const previewConfigs = [
+          ["d20", d20Section.compute],
+          ["skill", skillSection.compute],
+          ["resistance", resistanceSection.compute]
+        ];
+        for (const [key, computeFn] of previewConfigs) {
+          const previewEl = form.querySelector(`[data-preview="${key}"]`);
+          if (!previewEl) continue;
+          const result = computeFn(getFormVal);
+          if (result) previewEl.textContent = result.formula;
+        }
+      };
+
+      const switchTab = (tabId) => {
+        if (activeTabInput) activeTabInput.value = tabId;
+        for (const btn of tabButtons) {
+          const active = btn.dataset.tab === tabId;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-selected", String(active));
+        }
+        for (const panel of tabPanels) {
+          panel.classList.toggle("is-active", panel.dataset.tabPanel === tabId);
+        }
+        if (typeof dialog?.setPosition === "function") {
+          dialog.setPosition({ height: "auto" });
+        }
+      };
+
+      for (const btn of tabButtons) {
+        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      }
+
+      form.addEventListener("input", updatePreviews);
+      form.addEventListener("change", updatePreviews);
+      updatePreviews();
+    }
+  });
+
+  if (!submitted || submitted.action !== "roll" || !submitted.formData) return;
+
+  const { formData } = submitted;
+  const activeTab = formData.get("activeTab") || defaultTab;
+
+  if (activeTab === "attributes") {
+    await rollAttributes(formData.has("atr_suplente"));
+    return;
+  }
+
+  if (!actor) {
+    ui.notifications.warn(NO_ACTOR_MSG);
+    return;
+  }
+
+  const getSubmittedVal = (name) =>
+    name === "d20_useHalfLevel" ? formData.has(name) : formData.get(name);
+
+  const computeMap = {
+    d20: d20Section.compute,
+    skill: skillSection.compute,
+    resistance: resistanceSection.compute
+  };
+
+  const result = computeMap[activeTab]?.(getSubmittedVal);
+  if (!result) return;
+
+  const roll = new Roll(result.formula);
+  await roll.evaluate();
+  await roll.toMessage({
+    speaker: ChatMessage.getSpeaker({ actor }),
+    flavor: result.flavor
+  });
+}
+
 /* ============================================================================
- * Menu na Barra Lateral Esquerda (SceneControls - Foundry v14)
+ * Botão na Barra Lateral Esquerda (Token Controls - Foundry v14)
  * ========================================================================== */
 
 async function runAction(handler) {
@@ -625,67 +668,22 @@ async function runAction(handler) {
 
 Hooks.on("getSceneControlButtons", (controls) => {
   const tokenControl = controls.tokens ?? controls.token;
-  const tokensOrder = Number.isFinite(tokenControl?.order) ? tokenControl.order : 0;
+  if (!tokenControl?.tools) return;
 
-  for (const control of Object.values(controls)) {
-    if (Number.isFinite(control?.order) && control.order > tokensOrder) {
-      control.order += 1;
-    }
-  }
+  const maxOrder = Object.values(tokenControl.tools).reduce(
+    (max, tool) => (Number.isFinite(tool?.order) && tool.order > max ? tool.order : max),
+    -1
+  );
 
-  controls.rolamentos = {
+  tokenControl.tools.rolamentos = {
     name: "rolamentos",
     title: "Rolamentos",
     icon: "fa-solid fa-dice-d20",
-    order: tokensOrder + 1,
+    order: maxOrder + 1,
+    button: true,
     visible: true,
-    activeTool: "d20",
-    onChange: () => {},
-    tools: {
-      d20: {
-        name: "d20",
-        title: "Teste d20",
-        icon: "fa-solid fa-dice-d20",
-        order: 0,
-        button: true,
-        visible: true,
-        onChange: () => {
-          void runAction(openD20Dialog);
-        }
-      },
-      skill: {
-        name: "skill",
-        title: "Perícia",
-        icon: "fa-solid fa-list-check",
-        order: 1,
-        button: true,
-        visible: true,
-        onChange: () => {
-          void runAction(openSkillDialog);
-        }
-      },
-      resistance: {
-        name: "resistance",
-        title: "Resistência",
-        icon: "fa-solid fa-shield-halved",
-        order: 2,
-        button: true,
-        visible: true,
-        onChange: () => {
-          void runAction(openResistanceDialog);
-        }
-      },
-      attributes: {
-        name: "attributes",
-        title: "Atributos",
-        icon: "fa-solid fa-user",
-        order: 3,
-        button: true,
-        visible: true,
-        onChange: () => {
-          void runAction(openAttributesDialog);
-        }
-      }
+    onChange: () => {
+      void runAction(openRollsDialog);
     }
   };
 });
