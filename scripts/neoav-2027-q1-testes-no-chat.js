@@ -516,6 +516,10 @@ function buildDamageSection(actor) {
       </button>
     </div>
     <div class="${MODULE_ID}-field">
+      <label for="${MODULE_ID}-damage-label">Rótulo Personalizado</label>
+      <input id="${MODULE_ID}-damage-label" type="text" name="damage_customLabel" placeholder="Opcional..." />
+    </div>
+    <div class="${MODULE_ID}-field">
       <label>Prévia da Fórmula</label>
       <div class="${MODULE_ID}-preview" data-preview="damage"></div>
     </div>
@@ -960,6 +964,7 @@ async function openRollsDialog() {
     const formulas = formData.getAll("damage_formula");
     const attrs = formData.getAll("damage_attribute");
     const types = formData.getAll("damage_type");
+    const customLabel = String(formData.get("damage_customLabel") || "").trim();
 
     const entries = formulas.map((f, index) => ({
       formula: String(f || "").trim(),
@@ -987,11 +992,15 @@ async function openRollsDialog() {
       .map((entry) => `${entry.fullFormula} [${entry.damageType}]`)
       .join(", ");
 
+    const flavor = customLabel
+      ? `<strong>${escapeHtml(customLabel)}</strong> <small>(${escapeHtml(previewLabel)})</small>`
+      : `<strong>Dano:</strong> ${escapeHtml(previewLabel)}`;
+
     const roll = new Roll(combinedFormula, actor?.getRollData?.() ?? {});
     await roll.evaluate();
     await roll.toMessage({
       speaker: ChatMessage.getSpeaker({ actor }),
-      flavor: `<strong>Dano:</strong> ${escapeHtml(previewLabel)}`
+      flavor
     });
     return;
   }
