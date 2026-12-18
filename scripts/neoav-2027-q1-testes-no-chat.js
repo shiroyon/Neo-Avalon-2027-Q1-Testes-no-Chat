@@ -172,6 +172,40 @@ function formatDamageEntryFormula(formula, mod) {
   return formula;
 }
 
+async function createAndAssignHotbarMacro(name, command) {
+  const macro = await Macro.create({
+    name,
+    type: "script",
+    img: "icons/svg/dice-target.svg",
+    command
+  });
+
+  if (!macro) {
+    ui.notifications.error("Não foi possível criar o macro.");
+    return;
+  }
+
+  const hotbar = game.user?.hotbar ?? {};
+  let emptySlot = null;
+  for (let slot = 1; slot <= 50; slot++) {
+    if (!hotbar[slot]) {
+      emptySlot = slot;
+      break;
+    }
+  }
+
+  if (emptySlot) {
+    await game.user.assignHotbarMacro(macro, emptySlot);
+    ui.notifications.info(
+      `Macro "${macro.name}" criado e adicionado ao slot ${emptySlot} da hotbar.`
+    );
+  } else {
+    ui.notifications.info(
+      `Macro "${macro.name}" criado no diretório de macros (hotbar cheia).`
+    );
+  }
+}
+
 function buildD20MacroCommand({
   attrKey,
   attrLabel,
@@ -223,39 +257,37 @@ await roll.toMessage({
 });`;
 }
 
-async function exportD20AsMacro(config) {
-  const command = buildD20MacroCommand(config);
-  const macro = await Macro.create({
-    name: config.customLabel,
-    type: "script",
-    img: "icons/svg/dice-target.svg",
-    command
-  });
+function buildDamageMacroCommand({ entries, customLabel }) {
+  return `const actor = canvas?.tokens?.controlled?.[0]?.actor ?? game.user?.character ?? null;
+const props = actor?.system?.props ?? actor?.system ?? {};
+const readNum = (key) => {
+  const n = Number(props[key]);
+  return Number.isFinite(n) ? n : 0;
+};
 
-  if (!macro) {
-    ui.notifications.error("Não foi possível criar o macro.");
-    return;
-  }
+const entries = ${JSON.stringify(entries)};
+const resolved = entries.map((entry) => {
+  const mod = entry.attributeKey && actor ? readNum(entry.attributeKey) : 0;
+  let fullFormula = entry.formula;
+  if (mod > 0) fullFormula = \`\${entry.formula} + \${mod}\`;
+  else if (mod < 0) fullFormula = \`\${entry.formula} - \${Math.abs(mod)}\`;
+  return { ...entry, fullFormula };
+});
 
-  const hotbar = game.user?.hotbar ?? {};
-  let emptySlot = null;
-  for (let slot = 1; slot <= 50; slot++) {
-    if (!hotbar[slot]) {
-      emptySlot = slot;
-      break;
-    }
-  }
+const combinedFormula = resolved
+  .map((entry) => \`(\${entry.fullFormula})[\${entry.damageType}]\`)
+  .join(" + ");
 
-  if (emptySlot) {
-    await game.user.assignHotbarMacro(macro, emptySlot);
-    ui.notifications.info(
-      `Macro "${macro.name}" criado e adicionado ao slot ${emptySlot} da hotbar.`
-    );
-  } else {
-    ui.notifications.info(
-      `Macro "${macro.name}" criado no diretório de macros (hotbar cheia).`
-    );
-  }
+const previewLabel = resolved
+  .map((entry) => \`\${entry.fullFormula} [\${entry.damageType}]\`)
+  .join(", ");
+
+const roll = new Roll(combinedFormula, actor?.getRollData?.() ?? {});
+await roll.evaluate();
+await roll.toMessage({
+  speaker: ChatMessage.getSpeaker({ actor }),
+  flavor: \`<strong>${escapeHtml(customLabel)}</strong> <small>(\${previewLabel})</small>\`
+});`;
 }
 
 /* ============================================================================
@@ -523,6 +555,10 @@ function buildDamageSection(actor) {
       <label>Prévia da Fórmula</label>
       <div class="${MODULE_ID}-preview" data-preview="damage"></div>
     </div>
+    <button type="button" class="${MODULE_ID}-export-btn" data-action="export-damage-macro">
+      <i class="fa-solid fa-file-export"></i>
+      <span>Exportar Atual como Macro</span>
+    </button>
   `;
 
   const resolveEntries = (entries) =>
@@ -791,10 +827,21 @@ async function openRollsDialog() {
       const damageAddButton = form.querySelector(`.${MODULE_ID}-damage-add`);
       const damagePreviewEl = form.querySelector('[data-preview="damage"]');
       const exportD20Btn = form.querySelector('[data-action="export-d20-macro"]');
+      const exportDamageBtn = form.querySelector('[data-action="export-damage-macro"]');
 
       const getFormVal = (name) => {
         const el = form.querySelector(`[name="${name}"]`);
         return el?.type === "checkbox" ? el.checked : el?.value;
+      };
+
+      const readDamageRowEntries = () => {
+        if (!damageRowsContainer) return [];
+        const rows = Array.from(damageRowsContainer.querySelectorAll(`.${MODULE_ID}-damage-row`));
+        return rows.map((row) => ({
+          formula: row.querySelector(".damage-formula").value.trim(),
+          attributeKey: row.querySelector(".damage-attribute").value,
+          damageType: row.querySelector(".damage-type").value
+        }));
       };
 
       if (exportD20Btn) {
@@ -812,19 +859,50 @@ async function openRollsDialog() {
           const tier = TRAINING_TIERS[trainingKey] ?? TRAINING_TIERS.untrained;
           const mode = ROLL_MODES[modeKey] ?? ROLL_MODES.normal;
 
-          void runAction(() =>
-            exportD20AsMacro({
-              attrKey,
-              attrLabel: D20_ATTRIBUTES[attrKey] ?? attrKey,
-              trainingLabel: tier.label,
-              trainingMultiplier: tier.multiplier,
-              useHalfLevel: Boolean(getFormVal("d20_useHalfLevel")),
-              dice: mode.dice,
-              modeLabel: mode.label,
-              manualBonus: Number(getFormVal("d20_bonus")) || 0,
-              customLabel
-            })
-          );
+          const command = buildD20MacroCommand({
+            attrKey,
+            attrLabel: D20_ATTRIBUTES[attrKey] ?? attrKey,
+            trainingLabel: tier.label,
+            trainingMultiplier: tier.multiplier,
+            useHalfLevel: Boolean(getFormVal("d20_useHalfLevel")),
+            dice: mode.dice,
+            modeLabel: mode.label,
+            manualBonus: Number(getFormVal("d20_bonus")) || 0,
+            customLabel
+          });
+
+          void runAction(() => createAndAssignHotbarMacro(customLabel, command));
+        });
+      }
+
+      if (exportDamageBtn) {
+        exportDamageBtn.addEventListener("click", () => {
+          const customLabel = String(getFormVal("damage_customLabel") || "").trim();
+          if (!customLabel) {
+            ui.notifications.warn("Preencha o Rótulo Personalizado antes de exportar como macro.");
+            form.querySelector('[name="damage_customLabel"]')?.focus();
+            return;
+          }
+
+          const entries = readDamageRowEntries();
+          const invalidEntry = entries.find((entry) => entry.formula && !Roll.validate(entry.formula));
+          if (invalidEntry) {
+            ui.notifications.warn(`Fórmula de rolagem inválida: "${invalidEntry.formula}".`);
+            return;
+          }
+
+          const validEntries = entries.filter((entry) => entry.formula.length > 0);
+          if (validEntries.length === 0) {
+            ui.notifications.warn("Digite pelo menos uma fórmula de dano antes de exportar.");
+            return;
+          }
+
+          const command = buildDamageMacroCommand({
+            entries: validEntries,
+            customLabel
+          });
+
+          void runAction(() => createAndAssignHotbarMacro(customLabel, command));
         });
       }
 
@@ -840,14 +918,7 @@ async function openRollsDialog() {
 
       const updateDamagePreview = () => {
         if (!damageRowsContainer || !damagePreviewEl) return;
-        const rows = Array.from(damageRowsContainer.querySelectorAll(`.${MODULE_ID}-damage-row`));
-        const entries = rows
-          .map((row) => ({
-            formula: row.querySelector(".damage-formula").value.trim(),
-            attributeKey: row.querySelector(".damage-attribute").value,
-            damageType: row.querySelector(".damage-type").value
-          }))
-          .filter((entry) => entry.formula.length > 0);
+        const entries = readDamageRowEntries().filter((entry) => entry.formula.length > 0);
 
         damagePreviewEl.replaceChildren();
 
