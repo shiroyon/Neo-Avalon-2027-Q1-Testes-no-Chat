@@ -55,6 +55,21 @@ const RESISTANCES = {
   vigor: { label: "Vigor", keys: ["res_vigor", "vigor", "vig"] }
 };
 
+const MAX_DAMAGE_ROWS = 5;
+
+const PHYSICAL_DAMAGE_TYPES = ["Corte", "Perfuração", "Impacto"];
+
+const OTHER_DAMAGE_TYPES = [
+  "Corrosivo",
+  "Criogênico",
+  "Éter",
+  "Fotônico",
+  "Neural",
+  "Térmico",
+  "Umbral",
+  "Voltaico"
+].sort((a, b) => a.localeCompare(b, "pt-BR"));
+
 const NO_ACTOR_MSG =
   "Selecione um token no mapa ou vincule um personagem ao seu usuário.";
 
@@ -109,6 +124,10 @@ function formatSigned(value) {
   return value >= 0 ? `+${value}` : `${value}`;
 }
 
+function formatPositiveSigned(value) {
+  return value > 0 ? `+${value}` : `${value}`;
+}
+
 function escapeHtml(text) {
   const utils = foundry?.utils;
   if (typeof utils?.escapeHTML === "function") return utils.escapeHTML(text);
@@ -145,6 +164,12 @@ function getSkillLabels(actor) {
   if (prof1) labels.prof1 = `Profissão: ${prof1}`;
   if (prof2) labels.prof2 = `Profissão: ${prof2}`;
   return labels;
+}
+
+function formatDamageEntryFormula(formula, mod) {
+  if (mod > 0) return `${formula} + ${mod}`;
+  if (mod < 0) return `${formula} - ${Math.abs(mod)}`;
+  return formula;
 }
 
 /* ============================================================================
@@ -322,6 +347,98 @@ function buildSkillSection(actor) {
   };
 
   return { html, compute };
+}
+
+function buildDamageSection(actor) {
+  const getAttributeMod = (attrKey) => {
+    if (!attrKey || !actor) return 0;
+    return readNumberProp(actor, attrKey);
+  };
+
+  const attributeOptionsHtml = [
+    '<option value="">Nenhum Atributo</option>',
+    ...Object.entries(ATTRIBUTES).map(([key, label]) => {
+      const value = getAttributeMod(key);
+      return `<option value="${escapeHtml(key)}">${escapeHtml(label)} (${formatPositiveSigned(value)})</option>`;
+    })
+  ].join("");
+
+  const toDamageOptions = (list) =>
+    list.map((type) => `<option value="${escapeHtml(type)}">${escapeHtml(type)}</option>`).join("");
+
+  const damageOptionsHtml = `
+    ${toDamageOptions(PHYSICAL_DAMAGE_TYPES)}
+    <hr />
+    ${toDamageOptions(OTHER_DAMAGE_TYPES)}
+  `;
+
+  const createRowHtml = (isFirst = false) => `
+    <div class="${MODULE_ID}-damage-grid ${MODULE_ID}-damage-row">
+      <input
+        type="text"
+        name="damage_formula"
+        class="damage-formula"
+        value="${isFirst ? "1d8" : ""}"
+        placeholder="Ex: 2d6 + 4"
+      />
+      <select name="damage_attribute" class="damage-attribute">
+        ${attributeOptionsHtml}
+      </select>
+      <select name="damage_type" class="damage-type">
+        ${damageOptionsHtml}
+      </select>
+      ${
+        isFirst
+          ? '<div aria-hidden="true"></div>'
+          : `<button
+              type="button"
+              class="${MODULE_ID}-damage-remove"
+              title="Remover fórmula"
+            >
+              <i class="fa-solid fa-xmark"></i>
+            </button>`
+      }
+    </div>
+  `;
+
+  const headerNotice = actor
+    ? `<div class="${MODULE_ID}-actor">Personagem: <strong>${escapeHtml(actor.name)}</strong></div>`
+    : `<div class="${MODULE_ID}-warning">Nenhum token selecionado ou personagem vinculado: atributos serão considerados 0.</div>`;
+
+  const html = `
+    ${headerNotice}
+    <div class="${MODULE_ID}-damage-grid ${MODULE_ID}-damage-headers">
+      <label>Fórmula de Dano</label>
+      <label>Atributo</label>
+      <label>Tipo de Dano</label>
+      <div aria-hidden="true"></div>
+    </div>
+    <div class="${MODULE_ID}-damage-rows">
+      ${createRowHtml(true)}
+    </div>
+    <div>
+      <button
+        type="button"
+        class="${MODULE_ID}-damage-add"
+        title="Adicionar outra fórmula de dano (máx. ${MAX_DAMAGE_ROWS})"
+      >
+        <i class="fa-solid fa-plus"></i>
+      </button>
+    </div>
+    <div class="${MODULE_ID}-field">
+      <label>Prévia da Fórmula</label>
+      <div class="${MODULE_ID}-preview" data-preview="damage"></div>
+    </div>
+  `;
+
+  const resolveEntries = (entries) =>
+    entries.map((entry) => {
+      const mod = getAttributeMod(entry.attributeKey);
+      const fullFormula = formatDamageEntryFormula(entry.formula, mod);
+      return { ...entry, fullFormula };
+    });
+
+  return { html, createRowHtml, resolveEntries };
 }
 
 function buildResistanceSection(actor) {
@@ -506,12 +623,14 @@ async function openRollsDialog() {
   const actor = getActiveActor();
   const d20Section = buildD20Section(actor);
   const skillSection = buildSkillSection(actor);
+  const damageSection = buildDamageSection(actor);
   const resistanceSection = buildResistanceSection(actor);
   const attributesHtml = buildAttributesSection();
 
   const tabs = [
     { id: "d20", label: "Teste d20", content: d20Section.html },
     { id: "skill", label: "Perícia", content: skillSection.html },
+    { id: "damage", label: "Dano", content: damageSection.html },
     { id: "resistance", label: "Resistência", content: resistanceSection.html },
     { id: "attributes", label: "Atributos", content: attributesHtml }
   ];
@@ -574,10 +693,93 @@ async function openRollsDialog() {
       const tabButtons = Array.from(form.querySelectorAll(`.${MODULE_ID}-tab`));
       const tabPanels = Array.from(form.querySelectorAll(`.${MODULE_ID}-tab-panel`));
 
+      const damageRowsContainer = form.querySelector(`.${MODULE_ID}-damage-rows`);
+      const damageAddButton = form.querySelector(`.${MODULE_ID}-damage-add`);
+      const damagePreviewEl = form.querySelector('[data-preview="damage"]');
+
       const getFormVal = (name) => {
         const el = form.querySelector(`[name="${name}"]`);
         return el?.type === "checkbox" ? el.checked : el?.value;
       };
+
+      const updateDamageAddState = () => {
+        if (!damageRowsContainer || !damageAddButton) return;
+        const count = damageRowsContainer.querySelectorAll(`.${MODULE_ID}-damage-row`).length;
+        const reachedLimit = count >= MAX_DAMAGE_ROWS;
+        damageAddButton.disabled = reachedLimit;
+        damageAddButton.title = reachedLimit
+          ? `Limite máximo de ${MAX_DAMAGE_ROWS} fórmulas atingido`
+          : `Adicionar outra fórmula de dano (${count}/${MAX_DAMAGE_ROWS})`;
+      };
+
+      const updateDamagePreview = () => {
+        if (!damageRowsContainer || !damagePreviewEl) return;
+        const rows = Array.from(damageRowsContainer.querySelectorAll(`.${MODULE_ID}-damage-row`));
+        const entries = rows
+          .map((row) => ({
+            formula: row.querySelector(".damage-formula").value.trim(),
+            attributeKey: row.querySelector(".damage-attribute").value,
+            damageType: row.querySelector(".damage-type").value
+          }))
+          .filter((entry) => entry.formula.length > 0);
+
+        damagePreviewEl.replaceChildren();
+
+        if (entries.length === 0) {
+          const emptyMsg = document.createElement("span");
+          emptyMsg.style.opacity = "0.7";
+          emptyMsg.textContent = "Digite uma fórmula de dano...";
+          damagePreviewEl.appendChild(emptyMsg);
+          return;
+        }
+
+        const resolved = damageSection.resolveEntries(entries);
+        resolved.forEach((entry, index) => {
+          if (index > 0) {
+            damagePreviewEl.appendChild(document.createTextNode(", "));
+          }
+          const item = document.createElement("span");
+          if (Roll.validate(entry.formula)) {
+            item.textContent = `${entry.fullFormula} [${entry.damageType}]`;
+          } else {
+            item.style.color = "#ff6b6b";
+            item.textContent = `${entry.formula} (inválida) [${entry.damageType}]`;
+          }
+          damagePreviewEl.appendChild(item);
+        });
+      };
+
+      const bindDamageRowRemove = (row) => {
+        const removeBtn = row.querySelector(`.${MODULE_ID}-damage-remove`);
+        if (!removeBtn) return;
+        removeBtn.addEventListener("click", () => {
+          row.remove();
+          updateDamageAddState();
+          updateDamagePreview();
+          if (typeof dialog?.setPosition === "function") {
+            dialog.setPosition({ height: "auto" });
+          }
+        });
+      };
+
+      if (damageAddButton && damageRowsContainer) {
+        damageAddButton.addEventListener("click", () => {
+          const count = damageRowsContainer.querySelectorAll(`.${MODULE_ID}-damage-row`).length;
+          if (count >= MAX_DAMAGE_ROWS) return;
+
+          damageRowsContainer.insertAdjacentHTML("beforeend", damageSection.createRowHtml(false));
+          const newRow = damageRowsContainer.lastElementChild;
+          bindDamageRowRemove(newRow);
+          newRow.querySelector(".damage-formula")?.focus();
+
+          updateDamageAddState();
+          updateDamagePreview();
+          if (typeof dialog?.setPosition === "function") {
+            dialog.setPosition({ height: "auto" });
+          }
+        });
+        updateDamageAddState();
+      }
 
       const updatePreviews = () => {
         const previewConfigs = [
@@ -591,6 +793,7 @@ async function openRollsDialog() {
           const result = computeFn(getFormVal);
           if (result) previewEl.textContent = result.formula;
         }
+        updateDamagePreview();
       };
 
       const switchTab = (tabId) => {
@@ -604,7 +807,10 @@ async function openRollsDialog() {
           panel.classList.toggle("is-active", panel.dataset.tabPanel === tabId);
         }
         if (typeof dialog?.setPosition === "function") {
-          dialog.setPosition({ height: "auto" });
+          dialog.setPosition({
+            width: tabId === "damage" ? 590 : 420,
+            height: "auto"
+          });
         }
       };
 
@@ -625,6 +831,46 @@ async function openRollsDialog() {
 
   if (activeTab === "attributes") {
     await rollAttributes(formData.has("atr_suplente"));
+    return;
+  }
+
+  if (activeTab === "damage") {
+    const formulas = formData.getAll("damage_formula");
+    const attrs = formData.getAll("damage_attribute");
+    const types = formData.getAll("damage_type");
+
+    const entries = formulas.map((f, index) => ({
+      formula: String(f || "").trim(),
+      attributeKey: String(attrs[index] || ""),
+      damageType: String(types[index] || "Corte")
+    }));
+
+    const invalidEntry = entries.find((entry) => entry.formula && !Roll.validate(entry.formula));
+    if (invalidEntry) {
+      ui.notifications.warn(`Fórmula de rolagem inválida: "${invalidEntry.formula}".`);
+      return;
+    }
+
+    const validEntries = entries.filter((entry) => entry.formula.length > 0);
+    if (validEntries.length === 0) {
+      ui.notifications.warn("Digite pelo menos uma fórmula de dano.");
+      return;
+    }
+
+    const resolved = damageSection.resolveEntries(validEntries);
+    const combinedFormula = resolved
+      .map((entry) => `(${entry.fullFormula})[${entry.damageType}]`)
+      .join(" + ");
+    const previewLabel = resolved
+      .map((entry) => `${entry.fullFormula} [${entry.damageType}]`)
+      .join(", ");
+
+    const roll = new Roll(combinedFormula, actor?.getRollData?.() ?? {});
+    await roll.evaluate();
+    await roll.toMessage({
+      speaker: ChatMessage.getSpeaker({ actor }),
+      flavor: `<strong>Dano:</strong> ${escapeHtml(previewLabel)}`
+    });
     return;
   }
 
