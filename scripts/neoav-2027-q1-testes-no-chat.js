@@ -172,6 +172,92 @@ function formatDamageEntryFormula(formula, mod) {
   return formula;
 }
 
+function buildD20MacroCommand({
+  attrKey,
+  attrLabel,
+  trainingLabel,
+  trainingMultiplier,
+  useHalfLevel,
+  dice,
+  modeLabel,
+  manualBonus,
+  customLabel
+}) {
+  return `const actor = canvas?.tokens?.controlled?.[0]?.actor ?? game.user?.character ?? null;
+if (!actor) {
+  ui.notifications.warn(${JSON.stringify(NO_ACTOR_MSG)});
+  return;
+}
+
+const props = actor?.system?.props ?? actor?.system ?? {};
+const readNum = (key) => {
+  const n = Number(props[key]);
+  return Number.isFinite(n) ? n : 0;
+};
+
+const attrKey = ${JSON.stringify(attrKey)};
+const attrVal = attrKey === "none" ? 0 : readNum(attrKey);
+const bt = readNum("bt");
+const trainingVal = bt * ${JSON.stringify(trainingMultiplier)};
+const halfLevelVal = ${JSON.stringify(useHalfLevel)} ? Math.floor(readNum("nvtotal") / 2) : 0;
+const manualBonus = ${JSON.stringify(manualBonus)};
+
+const parts = [${JSON.stringify(dice)}];
+const mods = [
+  { value: attrVal, tag: ${JSON.stringify(attrLabel)} },
+  { value: trainingVal, tag: ${JSON.stringify(trainingLabel)} },
+  { value: halfLevelVal, tag: "Metade do Nível" },
+  { value: manualBonus, tag: "Bônus" }
+];
+
+for (const { value, tag } of mods) {
+  if (!value) continue;
+  parts.push(\`\${value >= 0 ? \`+\${value}\` : value}[\${tag}]\`);
+}
+
+const roll = new Roll(parts.join(" "));
+await roll.evaluate();
+await roll.toMessage({
+  speaker: ChatMessage.getSpeaker({ actor }),
+  flavor: \`<strong>${escapeHtml(customLabel)}</strong> <small>(${escapeHtml(modeLabel)})</small>\`
+});`;
+}
+
+async function exportD20AsMacro(config) {
+  const command = buildD20MacroCommand(config);
+  const macro = await Macro.create({
+    name: config.customLabel,
+    type: "script",
+    img: "icons/svg/dice-target.svg",
+    command
+  });
+
+  if (!macro) {
+    ui.notifications.error("Não foi possível criar o macro.");
+    return;
+  }
+
+  const hotbar = game.user?.hotbar ?? {};
+  let emptySlot = null;
+  for (let slot = 1; slot <= 50; slot++) {
+    if (!hotbar[slot]) {
+      emptySlot = slot;
+      break;
+    }
+  }
+
+  if (emptySlot) {
+    await game.user.assignHotbarMacro(macro, emptySlot);
+    ui.notifications.info(
+      `Macro "${macro.name}" criado e adicionado ao slot ${emptySlot} da hotbar.`
+    );
+  } else {
+    ui.notifications.info(
+      `Macro "${macro.name}" criado no diretório de macros (hotbar cheia).`
+    );
+  }
+}
+
 /* ============================================================================
  * Construtores das Abas (Diálogo Único - Foundry v14)
  * ========================================================================== */
@@ -235,6 +321,10 @@ function buildD20Section(actor) {
       <label>Prévia da Fórmula</label>
       <div class="${MODULE_ID}-preview" data-preview="d20"></div>
     </div>
+    <button type="button" class="${MODULE_ID}-export-btn" data-action="export-d20-macro">
+      <i class="fa-solid fa-file-export"></i>
+      <span>Exportar Atual como Macro</span>
+    </button>
   `;
 
   const compute = (getVal) => {
@@ -696,11 +786,43 @@ async function openRollsDialog() {
       const damageRowsContainer = form.querySelector(`.${MODULE_ID}-damage-rows`);
       const damageAddButton = form.querySelector(`.${MODULE_ID}-damage-add`);
       const damagePreviewEl = form.querySelector('[data-preview="damage"]');
+      const exportD20Btn = form.querySelector('[data-action="export-d20-macro"]');
 
       const getFormVal = (name) => {
         const el = form.querySelector(`[name="${name}"]`);
         return el?.type === "checkbox" ? el.checked : el?.value;
       };
+
+      if (exportD20Btn) {
+        exportD20Btn.addEventListener("click", () => {
+          const customLabel = String(getFormVal("d20_customLabel") || "").trim();
+          if (!customLabel) {
+            ui.notifications.warn("Preencha o Rótulo Personalizado antes de exportar como macro.");
+            form.querySelector('[name="d20_customLabel"]')?.focus();
+            return;
+          }
+
+          const attrKey = getFormVal("d20_attribute") || "none";
+          const trainingKey = getFormVal("d20_training") || "untrained";
+          const modeKey = getFormVal("d20_mode") || "normal";
+          const tier = TRAINING_TIERS[trainingKey] ?? TRAINING_TIERS.untrained;
+          const mode = ROLL_MODES[modeKey] ?? ROLL_MODES.normal;
+
+          void runAction(() =>
+            exportD20AsMacro({
+              attrKey,
+              attrLabel: D20_ATTRIBUTES[attrKey] ?? attrKey,
+              trainingLabel: tier.label,
+              trainingMultiplier: tier.multiplier,
+              useHalfLevel: Boolean(getFormVal("d20_useHalfLevel")),
+              dice: mode.dice,
+              modeLabel: mode.label,
+              manualBonus: Number(getFormVal("d20_bonus")) || 0,
+              customLabel
+            })
+          );
+        });
+      }
 
       const updateDamageAddState = () => {
         if (!damageRowsContainer || !damageAddButton) return;
