@@ -172,11 +172,11 @@ function formatDamageEntryFormula(formula, mod) {
   return formula;
 }
 
-async function createAndAssignHotbarMacro(name, command) {
+async function createAndAssignHotbarMacro(name, command, img = "icons/svg/dice-target.svg") {
   const macro = await Macro.create({
     name,
     type: "script",
-    img: "icons/svg/dice-target.svg",
+    img,
     command
   });
 
@@ -871,7 +871,9 @@ async function openRollsDialog() {
             customLabel
           });
 
-          void runAction(() => createAndAssignHotbarMacro(customLabel, command));
+          void runAction(() =>
+            createAndAssignHotbarMacro(customLabel, command, "icons/svg/d20.svg")
+          );
         });
       }
 
@@ -902,7 +904,9 @@ async function openRollsDialog() {
             customLabel
           });
 
-          void runAction(() => createAndAssignHotbarMacro(customLabel, command));
+          void runAction(() =>
+            createAndAssignHotbarMacro(customLabel, command, "icons/svg/sword.svg")
+          );
         });
       }
 
