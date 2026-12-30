@@ -172,7 +172,7 @@
 }
 
 .neoav-2027-q1-testes-no-chat-tab-panel[data-tab-panel="saved"] {
-  max-height: 800px;
+  max-height: 600px;
   overflow: hidden;
 }
 
@@ -180,7 +180,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 800px;
+  max-height: 540px;
   overflow: hidden;
 }
 
@@ -189,7 +189,7 @@
   flex-direction: column;
   gap: 6px;
   min-height: 0;
-  max-height: 382px;
+  max-height: 255px;
 }
 
 .neoav-2027-q1-testes-no-chat-saved-section-title {
@@ -292,4 +292,60 @@
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.neoav-2027-q1-testes-no-chat-saved-vd-toggle {
+  display: flex;
+  flex-direction: column;
+  width: 28px;
+  height: 29px;
+  border: 1px solid var(--button-border-color, rgba(255, 255, 255, 0.25));
+  border-radius: 3px;
+  background: var(--button-background-color, rgba(0, 0, 0, 0.15));
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+
+.neoav-2027-q1-testes-no-chat-saved-vd-sep {
+  height: 1px;
+  width: 100%;
+  background: var(--color-border-light-tertiary, rgba(255, 255, 255, 0.28));
+  flex: 0 0 auto;
+}
+
+.neoav-2027-q1-testes-no-chat-saved-vd-btn {
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.72;
+}
+
+.neoav-2027-q1-testes-no-chat-saved-vd-btn:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.neoav-2027-q1-testes-no-chat-saved-vd-btn[data-vd="advantage"].is-selected {
+  opacity: 1;
+  background: rgba(46, 160, 67, 0.5);
+  color: #ffffff;
+}
+
+.neoav-2027-q1-testes-no-chat-saved-vd-btn[data-vd="disadvantage"].is-selected {
+  opacity: 1;
+  background: rgba(218, 54, 51, 0.5);
+  color: #ffffff;
 }
