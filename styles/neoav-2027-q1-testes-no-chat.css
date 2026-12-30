@@ -171,10 +171,58 @@
   justify-content: center;
 }
 
+.neoav-2027-q1-testes-no-chat-tab-panel[data-tab-panel="saved"] {
+  max-height: 800px;
+  overflow: hidden;
+}
+
+.neoav-2027-q1-testes-no-chat-saved-split {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 800px;
+  overflow: hidden;
+}
+
+.neoav-2027-q1-testes-no-chat-saved-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  max-height: 382px;
+}
+
+.neoav-2027-q1-testes-no-chat-saved-section-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.85;
+  margin: 0;
+  flex: 0 0 auto;
+}
+
+.neoav-2027-q1-testes-no-chat-saved-divider {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--color-border-light-tertiary, rgba(255, 255, 255, 0.2));
+  flex: 0 0 auto;
+}
+
+.neoav-2027-q1-testes-no-chat-saved-empty {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.7;
+  font-style: italic;
+}
+
 .neoav-2027-q1-testes-no-chat-saved-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  overflow-y: auto;
+  min-height: 0;
+  padding-right: 4px;
 }
 
 .neoav-2027-q1-testes-no-chat-saved-item {
@@ -198,7 +246,7 @@
 .neoav-2027-q1-testes-no-chat-saved-info {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
 }
 
@@ -212,9 +260,30 @@
 
 .neoav-2027-q1-testes-no-chat-saved-formula {
   font-family: var(--font-mono, monospace);
-  font-size: 11.5px;
-  opacity: 0.85;
+  font-size: 11px;
+  opacity: 0.9;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--color-border-light-tertiary, rgba(255, 255, 255, 0.12));
   word-break: break-word;
+}
+
+.neoav-2027-q1-testes-no-chat-saved-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.neoav-2027-q1-testes-no-chat-saved-delete {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  cursor: pointer;
 }
 
 .neoav-2027-q1-testes-no-chat-saved-run {
@@ -222,4 +291,5 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
 }
