@@ -172,6 +172,55 @@ function formatDamageEntryFormula(formula, mod) {
   return formula;
 }
 
+const SAVED_ROLLS_STORAGE_KEY = `${MODULE_ID}.savedRolls`;
+
+function loadSavedRolls() {
+  try {
+    const raw = globalThis?.localStorage?.getItem(SAVED_ROLLS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRollsList(list) {
+  globalThis?.localStorage?.setItem(SAVED_ROLLS_STORAGE_KEY, JSON.stringify(list));
+}
+
+function addSavedRoll(entry) {
+  const list = loadSavedRolls();
+  list.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, ...entry });
+  saveRollsList(list);
+}
+
+function renderSavedRollsHtml() {
+  const list = loadSavedRolls();
+  if (list.length === 0) {
+    return `<div class="${MODULE_ID}-field"><p>Nenhum rolamento salvo ainda.</p></div>`;
+  }
+  return `
+    <div class="${MODULE_ID}-saved-list">
+      ${list
+        .map(
+          (item) => `
+        <div class="${MODULE_ID}-saved-item" data-saved-id="${escapeHtml(item.id)}">
+          <img class="${MODULE_ID}-saved-icon" src="${escapeHtml(item.icon || "icons/svg/dice-target.svg")}" alt="" />
+          <div class="${MODULE_ID}-saved-info">
+            <span class="${MODULE_ID}-saved-label">${escapeHtml(item.label)}</span>
+            <span class="${MODULE_ID}-saved-formula">${escapeHtml(item.formula)}</span>
+          </div>
+          <button type="button" class="${MODULE_ID}-saved-run" data-action="run-saved-roll" data-saved-id="${escapeHtml(item.id)}">
+            <i class="fa-solid fa-dice-d20"></i> Rolar
+          </button>
+        </div>
+      `
+        )
+        .join("")}
+    </div>
+  `;
+}
+
 async function createAndAssignHotbarMacro(name, command, img = "icons/svg/dice-target.svg") {
   const macro = await Macro.create({
     name,
@@ -347,7 +396,7 @@ function buildD20Section(actor) {
     </div>
     <div class="${MODULE_ID}-field">
       <label for="${MODULE_ID}-d20-label">Rótulo Personalizado</label>
-      <input id="${MODULE_ID}-d20-label" type="text" name="d20_customLabel" placeholder="Ex.: Iniciativa, Resistência..." />
+      <input id="${MODULE_ID}-d20-label" type="text" name="d20_customLabel" placeholder="Opcional" />
     </div>
     <div class="${MODULE_ID}-field">
       <label>Prévia da Fórmula</label>
@@ -355,7 +404,7 @@ function buildD20Section(actor) {
     </div>
     <button type="button" class="${MODULE_ID}-export-btn" data-action="export-d20-macro">
       <i class="fa-solid fa-file-export"></i>
-      <span>Exportar Atual como Macro</span>
+      <span>Salvar Rolamento Atual</span>
     </button>
   `;
 
@@ -436,7 +485,7 @@ function buildSkillSection(actor) {
     </div>
     <div class="${MODULE_ID}-field">
       <label for="${MODULE_ID}-skill-label">Rótulo Personalizado</label>
-      <input id="${MODULE_ID}-skill-label" type="text" name="skill_customLabel" placeholder="Opcional..." />
+      <input id="${MODULE_ID}-skill-label" type="text" name="skill_customLabel" placeholder="Opcional" />
     </div>
     <div class="${MODULE_ID}-field">
       <label>Prévia da Fórmula</label>
@@ -549,7 +598,7 @@ function buildDamageSection(actor) {
     </div>
     <div class="${MODULE_ID}-field">
       <label for="${MODULE_ID}-damage-label">Rótulo Personalizado</label>
-      <input id="${MODULE_ID}-damage-label" type="text" name="damage_customLabel" placeholder="Opcional..." />
+      <input id="${MODULE_ID}-damage-label" type="text" name="damage_customLabel" placeholder="Opcional" />
     </div>
     <div class="${MODULE_ID}-field">
       <label>Prévia da Fórmula</label>
@@ -557,7 +606,7 @@ function buildDamageSection(actor) {
     </div>
     <button type="button" class="${MODULE_ID}-export-btn" data-action="export-damage-macro">
       <i class="fa-solid fa-file-export"></i>
-      <span>Exportar Atual como Macro</span>
+      <span>Salvar Rolamento Atual</span>
     </button>
   `;
 
@@ -606,7 +655,7 @@ function buildResistanceSection(actor) {
     </div>
     <div class="${MODULE_ID}-field">
       <label for="${MODULE_ID}-res-label">Rótulo Personalizado</label>
-      <input id="${MODULE_ID}-res-label" type="text" name="res_customLabel" placeholder="Opcional..." />
+      <input id="${MODULE_ID}-res-label" type="text" name="res_customLabel" placeholder="Opcional" />
     </div>
     <div class="${MODULE_ID}-field">
       <label>Prévia da Fórmula</label>
@@ -758,6 +807,7 @@ async function openRollsDialog() {
   const attributesHtml = buildAttributesSection();
 
   const tabs = [
+    { id: "saved", label: "Salvos", content: `<div id="${MODULE_ID}-saved-container">${renderSavedRollsHtml()}</div>` },
     { id: "d20", label: "Teste d20", content: d20Section.html },
     { id: "skill", label: "Perícia", content: skillSection.html },
     { id: "damage", label: "Dano", content: damageSection.html },
@@ -765,7 +815,8 @@ async function openRollsDialog() {
     { id: "attributes", label: "Atributos", content: attributesHtml }
   ];
 
-  const defaultTab = "d20";
+  const storedTab = globalThis?.localStorage?.getItem(`${MODULE_ID}.lastActiveTab`);
+  const defaultTab = tabs.some((t) => t.id === storedTab) ? storedTab : "d20";
 
   const tabsNavHtml = tabs
     .map(({ id, label }) => {
@@ -871,9 +922,18 @@ async function openRollsDialog() {
             customLabel
           });
 
-          void runAction(() =>
-            createAndAssignHotbarMacro(customLabel, command, "icons/svg/d20.svg")
-          );
+          const previewFormula =
+            form.querySelector(`#${MODULE_ID}-d20-preview`)?.textContent?.trim() || "";
+
+          addSavedRoll({
+            label: customLabel,
+            formula: previewFormula,
+            icon: "icons/svg/d20.svg",
+            command
+          });
+          const savedContainer = form.querySelector(`#${MODULE_ID}-saved-container`);
+          if (savedContainer) savedContainer.innerHTML = renderSavedRollsHtml();
+          ui.notifications.info(`Rolamento "${customLabel}" salvo na aba Salvos.`);
         });
       }
 
@@ -904,9 +964,31 @@ async function openRollsDialog() {
             customLabel
           });
 
-          void runAction(() =>
-            createAndAssignHotbarMacro(customLabel, command, "icons/svg/sword.svg")
-          );
+          const previewFormula =
+            form.querySelector(`#${MODULE_ID}-damage-preview`)?.textContent?.trim() || "";
+
+          addSavedRoll({
+            label: customLabel,
+            formula: previewFormula,
+            icon: "icons/svg/sword.svg",
+            command
+          });
+          const savedContainer = form.querySelector(`#${MODULE_ID}-saved-container`);
+          if (savedContainer) savedContainer.innerHTML = renderSavedRollsHtml();
+          ui.notifications.info(`Rolamento "${customLabel}" salvo na aba Salvos.`);
+        });
+      }
+
+      const savedContainer = form.querySelector(`#${MODULE_ID}-saved-container`);
+      if (savedContainer) {
+        savedContainer.addEventListener("click", (event) => {
+          const runBtn = event.target?.closest?.('[data-action="run-saved-roll"]');
+          if (!runBtn) return;
+          const savedId = runBtn.getAttribute("data-saved-id");
+          const item = loadSavedRolls().find((entry) => entry.id === savedId);
+          if (!item?.command) return;
+          const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+          void runAction(() => new AsyncFunction(item.command)());
         });
       }
 
@@ -999,6 +1081,7 @@ async function openRollsDialog() {
 
       const switchTab = (tabId) => {
         if (activeTabInput) activeTabInput.value = tabId;
+      globalThis?.localStorage?.setItem(`${MODULE_ID}.lastActiveTab`, tabId);
         for (const btn of tabButtons) {
           const active = btn.dataset.tab === tabId;
           btn.classList.toggle("is-active", active);
