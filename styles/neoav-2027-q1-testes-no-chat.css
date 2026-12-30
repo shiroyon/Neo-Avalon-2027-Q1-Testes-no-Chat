@@ -227,13 +227,25 @@
 
 .neoav-2027-q1-testes-no-chat-saved-item {
   display: grid;
-  grid-template-columns: 28px 1fr auto;
-  gap: 10px;
+  grid-template-columns: 28px 28px 1fr auto;
+  gap: 8px;
   align-items: center;
   padding: 8px 10px;
   border-radius: 4px;
   background: rgba(0, 0, 0, 0.2);
   border: 1px solid var(--color-border-light-tertiary, rgba(255, 255, 255, 0.15));
+}
+
+.neoav-2027-q1-testes-no-chat-saved-export-macro {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  cursor: pointer;
 }
 
 .neoav-2027-q1-testes-no-chat-saved-icon-btn {
