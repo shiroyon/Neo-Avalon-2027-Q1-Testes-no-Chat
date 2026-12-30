@@ -236,11 +236,31 @@
   border: 1px solid var(--color-border-light-tertiary, rgba(255, 255, 255, 0.15));
 }
 
+.neoav-2027-q1-testes-no-chat-saved-icon-btn {
+  width: 28px;
+  height: 28px;
+  padding: 2px;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.neoav-2027-q1-testes-no-chat-saved-icon-btn:hover {
+  border-color: var(--color-border-highlight, #ff6400);
+  background: rgba(255, 255, 255, 0.08);
+}
+
 .neoav-2027-q1-testes-no-chat-saved-icon {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   object-fit: contain;
   border: none;
+  pointer-events: none;
 }
 
 .neoav-2027-q1-testes-no-chat-saved-info {
@@ -347,5 +367,43 @@
 .neoav-2027-q1-testes-no-chat-saved-vd-btn[data-vd="disadvantage"].is-selected {
   opacity: 1;
   background: rgba(218, 54, 51, 0.5);
+  color: #ffffff;
+}
+
+.neoav-2027-q1-testes-no-chat-saved-mult-toggle {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.neoav-2027-q1-testes-no-chat-saved-mult-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--button-border-color, rgba(255, 255, 255, 0.25));
+  border-radius: 3px;
+  background: var(--button-background-color, rgba(0, 0, 0, 0.15));
+  color: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.78;
+}
+
+.neoav-2027-q1-testes-no-chat-saved-mult-btn:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.neoav-2027-q1-testes-no-chat-saved-mult-btn.is-selected {
+  opacity: 1;
+  border-color: var(--color-border-highlight, #ff6400);
+  background: rgba(255, 100, 0, 0.38);
   color: #ffffff;
 }
