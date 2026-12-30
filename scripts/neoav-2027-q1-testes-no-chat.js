@@ -244,9 +244,9 @@ function renderSavedRollItemHtml(item) {
   const rightToggleHtml = isDamage
     ? `
         <div class="${MODULE_ID}-saved-mult-toggle" data-saved-id="${escapeHtml(item.id)}" role="group" aria-label="Multiplicador de Dados">
-          <button type="button" class="${MODULE_ID}-saved-mult-btn" data-action="toggle-saved-mult" data-mult="2" data-saved-id="${escapeHtml(item.id)}" aria-pressed="false" title="Multiplicar dados por 2">x2</button>
-          <button type="button" class="${MODULE_ID}-saved-mult-btn" data-action="toggle-saved-mult" data-mult="3" data-saved-id="${escapeHtml(item.id)}" aria-pressed="false" title="Multiplicar dados por 3">x3</button>
-          <button type="button" class="${MODULE_ID}-saved-mult-btn" data-action="toggle-saved-mult" data-mult="4" data-saved-id="${escapeHtml(item.id)}" aria-pressed="false" title="Multiplicar dados por 4">x4</button>
+          <button type="button" class="${MODULE_ID}-saved-mult-btn" data-action="toggle-saved-mult" data-mult="2" data-saved-id="${escapeHtml(item.id)}" aria-pressed="false" title="Crítico x2">x2</button>
+          <button type="button" class="${MODULE_ID}-saved-mult-btn" data-action="toggle-saved-mult" data-mult="3" data-saved-id="${escapeHtml(item.id)}" aria-pressed="false" title="Crítico x3">x3</button>
+          <button type="button" class="${MODULE_ID}-saved-mult-btn" data-action="toggle-saved-mult" data-mult="4" data-saved-id="${escapeHtml(item.id)}" aria-pressed="false" title="Crítico x4">x4</button>
         </div>
       `
     : `
@@ -261,6 +261,9 @@ function renderSavedRollItemHtml(item) {
     <div class="${MODULE_ID}-saved-item" data-saved-id="${escapeHtml(item.id)}">
       <button type="button" class="${MODULE_ID}-saved-icon-btn" data-action="pick-saved-icon" data-saved-id="${escapeHtml(item.id)}" title="Alterar ícone">
         <img class="${MODULE_ID}-saved-icon" src="${escapeHtml(item.icon || "icons/svg/dice-target.svg")}" alt="" />
+      </button>
+      <button type="button" class="${MODULE_ID}-saved-export-macro" data-action="export-saved-macro" data-saved-id="${escapeHtml(item.id)}" title="Exportar como Macro">
+        <i class="fa-solid fa-file-export"></i>
       </button>
       <div class="${MODULE_ID}-saved-info">
         <span class="${MODULE_ID}-saved-label">${escapeHtml(item.label)}</span>
@@ -1162,24 +1165,47 @@ async function openRollsDialog() {
             return;
           }
 
+          const readSavedItemState = (btnEl) => {
+            const itemEl = btnEl.closest(`.${MODULE_ID}-saved-item`);
+            const selectedVd = itemEl
+              ?.querySelector(`.${MODULE_ID}-saved-vd-btn.is-selected`)
+              ?.getAttribute("data-vd");
+            const rollMode =
+              selectedVd === "advantage" || selectedVd === "disadvantage"
+                ? selectedVd
+                : "normal";
+            const selectedMult = itemEl
+              ?.querySelector(`.${MODULE_ID}-saved-mult-btn.is-selected`)
+              ?.getAttribute("data-mult");
+            const damageMultiplier = Number(selectedMult) || 1;
+            return { rollMode, damageMultiplier };
+          };
+
+          const exportBtn = event.target?.closest?.('[data-action="export-saved-macro"]');
+          if (exportBtn) {
+            const savedId = exportBtn.getAttribute("data-saved-id");
+            const item = loadSavedRolls().find((entry) => entry.id === savedId);
+            if (!item?.command) return;
+
+            const { rollMode, damageMultiplier } = readSavedItemState(exportBtn);
+            const macroCommand = `const rollMode = ${JSON.stringify(rollMode)};\nconst damageMultiplier = ${JSON.stringify(damageMultiplier)};\n${item.command}`;
+            void runAction(() =>
+              createAndAssignHotbarMacro(
+                item.label,
+                macroCommand,
+                item.icon || "icons/svg/dice-target.svg"
+              )
+            );
+            return;
+          }
+
           const runBtn = event.target?.closest?.('[data-action="run-saved-roll"]');
           if (!runBtn) return;
           const savedId = runBtn.getAttribute("data-saved-id");
           const item = loadSavedRolls().find((entry) => entry.id === savedId);
           if (!item?.command) return;
 
-          const itemEl = runBtn.closest(`.${MODULE_ID}-saved-item`);
-          const selectedVd = itemEl
-            ?.querySelector(`.${MODULE_ID}-saved-vd-btn.is-selected`)
-            ?.getAttribute("data-vd");
-          const rollMode =
-            selectedVd === "advantage" || selectedVd === "disadvantage"
-              ? selectedVd
-              : "normal";
-          const selectedMult = itemEl
-            ?.querySelector(`.${MODULE_ID}-saved-mult-btn.is-selected`)
-            ?.getAttribute("data-mult");
-          const damageMultiplier = Number(selectedMult) || 1;
+          const { rollMode, damageMultiplier } = readSavedItemState(runBtn);
 
           const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
           void runAction(() =>
