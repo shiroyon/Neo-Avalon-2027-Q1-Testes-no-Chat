@@ -194,29 +194,58 @@ function addSavedRoll(entry) {
   saveRollsList(list);
 }
 
+function removeSavedRoll(id) {
+  const list = loadSavedRolls().filter((entry) => entry.id !== id);
+  saveRollsList(list);
+}
+
+function renderSavedRollItemHtml(item) {
+  return `
+    <div class="${MODULE_ID}-saved-item" data-saved-id="${escapeHtml(item.id)}">
+      <img class="${MODULE_ID}-saved-icon" src="${escapeHtml(item.icon || "icons/svg/dice-target.svg")}" alt="" />
+      <div class="${MODULE_ID}-saved-info">
+        <span class="${MODULE_ID}-saved-label">${escapeHtml(item.label)}</span>
+        <span class="${MODULE_ID}-saved-formula">${escapeHtml(item.formula || "")}</span>
+      </div>
+      <div class="${MODULE_ID}-saved-actions">
+        <button type="button" class="${MODULE_ID}-saved-delete" data-action="delete-saved-roll" data-saved-id="${escapeHtml(item.id)}" title="Deletar rolamento salvo">
+          <i class="fa-solid fa-trash"></i>
+        </button>
+        <button type="button" class="${MODULE_ID}-saved-run" data-action="run-saved-roll" data-saved-id="${escapeHtml(item.id)}">
+          <i class="fa-solid fa-dice-d20"></i> Rolar
+        </button>
+      </div>
+    </div>
+  `;
+}
+
 function renderSavedRollsHtml() {
   const list = loadSavedRolls();
-  if (list.length === 0) {
-    return `<div class="${MODULE_ID}-field"><p>Nenhum rolamento salvo ainda.</p></div>`;
-  }
+  const isDamage = (item) => item.type === "damage" || (!item.type && item.icon === "icons/svg/sword.svg");
+  const d20List = list.filter((item) => !isDamage(item));
+  const damageList = list.filter((item) => isDamage(item));
+
+  const d20Content =
+    d20List.length > 0
+      ? `<div class="${MODULE_ID}-saved-list">${d20List.map(renderSavedRollItemHtml).join("")}</div>`
+      : `<p class="${MODULE_ID}-saved-empty">Nenhum teste d20 salvo.</p>`;
+
+  const damageContent =
+    damageList.length > 0
+      ? `<div class="${MODULE_ID}-saved-list">${damageList.map(renderSavedRollItemHtml).join("")}</div>`
+      : `<p class="${MODULE_ID}-saved-empty">Nenhum dano salvo.</p>`;
+
   return `
-    <div class="${MODULE_ID}-saved-list">
-      ${list
-        .map(
-          (item) => `
-        <div class="${MODULE_ID}-saved-item" data-saved-id="${escapeHtml(item.id)}">
-          <img class="${MODULE_ID}-saved-icon" src="${escapeHtml(item.icon || "icons/svg/dice-target.svg")}" alt="" />
-          <div class="${MODULE_ID}-saved-info">
-            <span class="${MODULE_ID}-saved-label">${escapeHtml(item.label)}</span>
-            <span class="${MODULE_ID}-saved-formula">${escapeHtml(item.formula)}</span>
-          </div>
-          <button type="button" class="${MODULE_ID}-saved-run" data-action="run-saved-roll" data-saved-id="${escapeHtml(item.id)}">
-            <i class="fa-solid fa-dice-d20"></i> Rolar
-          </button>
-        </div>
-      `
-        )
-        .join("")}
+    <div class="${MODULE_ID}-saved-split">
+      <div class="${MODULE_ID}-saved-section">
+        <div class="${MODULE_ID}-saved-section-title">Testes d20</div>
+        ${d20Content}
+      </div>
+      <hr class="${MODULE_ID}-saved-divider" />
+      <div class="${MODULE_ID}-saved-section">
+        <div class="${MODULE_ID}-saved-section-title">Dano</div>
+        ${damageContent}
+      </div>
     </div>
   `;
 }
@@ -923,9 +952,10 @@ async function openRollsDialog() {
           });
 
           const previewFormula =
-            form.querySelector(`#${MODULE_ID}-d20-preview`)?.textContent?.trim() || "";
+            form.querySelector('[data-preview="d20"]')?.textContent?.trim() || "";
 
           addSavedRoll({
+            type: "d20",
             label: customLabel,
             formula: previewFormula,
             icon: "icons/svg/d20.svg",
@@ -965,9 +995,10 @@ async function openRollsDialog() {
           });
 
           const previewFormula =
-            form.querySelector(`#${MODULE_ID}-damage-preview`)?.textContent?.trim() || "";
+            form.querySelector('[data-preview="damage"]')?.textContent?.trim() || "";
 
           addSavedRoll({
+            type: "damage",
             label: customLabel,
             formula: previewFormula,
             icon: "icons/svg/sword.svg",
@@ -982,6 +1013,19 @@ async function openRollsDialog() {
       const savedContainer = form.querySelector(`#${MODULE_ID}-saved-container`);
       if (savedContainer) {
         savedContainer.addEventListener("click", (event) => {
+          const deleteBtn = event.target?.closest?.('[data-action="delete-saved-roll"]');
+          if (deleteBtn) {
+            const savedId = deleteBtn.getAttribute("data-saved-id");
+            if (savedId) {
+              removeSavedRoll(savedId);
+              savedContainer.innerHTML = renderSavedRollsHtml();
+              if (typeof dialog?.setPosition === "function") {
+                dialog.setPosition({ height: "auto" });
+              }
+            }
+            return;
+          }
+
           const runBtn = event.target?.closest?.('[data-action="run-saved-roll"]');
           if (!runBtn) return;
           const savedId = runBtn.getAttribute("data-saved-id");
