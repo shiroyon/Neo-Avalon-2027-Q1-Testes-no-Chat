@@ -199,6 +199,13 @@ function removeSavedRoll(id) {
   saveRollsList(list);
 }
 
+function updateSavedRollIcon(id, icon) {
+  const list = loadSavedRolls().map((entry) =>
+    entry.id === id ? { ...entry, icon } : entry
+  );
+  saveRollsList(list);
+}
+
 function buildSavedD20Preview({ attrKey, trainingKey, useHalfLevel, manualBonus }) {
   const tags = [];
   if (attrKey && attrKey !== "none") {
@@ -234,8 +241,14 @@ function isSavedDamageItem(item) {
 
 function renderSavedRollItemHtml(item) {
   const isDamage = isSavedDamageItem(item);
-  const vdToggleHtml = isDamage
-    ? ""
+  const rightToggleHtml = isDamage
+    ? `
+        <div class="${MODULE_ID}-saved-mult-toggle" data-saved-id="${escapeHtml(item.id)}" role="group" aria-label="Multiplicador de Dados">
+          <button type="button" class="${MODULE_ID}-saved-mult-btn" data-action="toggle-saved-mult" data-mult="2" data-saved-id="${escapeHtml(item.id)}" aria-pressed="false" title="Multiplicar dados por 2">x2</button>
+          <button type="button" class="${MODULE_ID}-saved-mult-btn" data-action="toggle-saved-mult" data-mult="3" data-saved-id="${escapeHtml(item.id)}" aria-pressed="false" title="Multiplicar dados por 3">x3</button>
+          <button type="button" class="${MODULE_ID}-saved-mult-btn" data-action="toggle-saved-mult" data-mult="4" data-saved-id="${escapeHtml(item.id)}" aria-pressed="false" title="Multiplicar dados por 4">x4</button>
+        </div>
+      `
     : `
         <div class="${MODULE_ID}-saved-vd-toggle" data-saved-id="${escapeHtml(item.id)}" role="group" aria-label="Vantagem ou Desvantagem">
           <button type="button" class="${MODULE_ID}-saved-vd-btn" data-action="toggle-saved-vd" data-vd="advantage" data-saved-id="${escapeHtml(item.id)}" aria-pressed="false" title="Vantagem (2d20kh)">V</button>
@@ -246,7 +259,9 @@ function renderSavedRollItemHtml(item) {
 
   return `
     <div class="${MODULE_ID}-saved-item" data-saved-id="${escapeHtml(item.id)}">
-      <img class="${MODULE_ID}-saved-icon" src="${escapeHtml(item.icon || "icons/svg/dice-target.svg")}" alt="" />
+      <button type="button" class="${MODULE_ID}-saved-icon-btn" data-action="pick-saved-icon" data-saved-id="${escapeHtml(item.id)}" title="Alterar ícone">
+        <img class="${MODULE_ID}-saved-icon" src="${escapeHtml(item.icon || "icons/svg/dice-target.svg")}" alt="" />
+      </button>
       <div class="${MODULE_ID}-saved-info">
         <span class="${MODULE_ID}-saved-label">${escapeHtml(item.label)}</span>
         <span class="${MODULE_ID}-saved-formula">${escapeHtml(item.formula || "")}</span>
@@ -258,7 +273,7 @@ function renderSavedRollItemHtml(item) {
         <button type="button" class="${MODULE_ID}-saved-run" data-action="run-saved-roll" data-saved-id="${escapeHtml(item.id)}">
           <i class="fa-solid fa-dice-d20"></i> Rolar
         </button>
-        ${vdToggleHtml}
+        ${rightToggleHtml}
       </div>
     </div>
   `;
@@ -393,12 +408,22 @@ const readNum = (key) => {
   return Number.isFinite(n) ? n : 0;
 };
 
+const mult = typeof damageMultiplier === "number" && damageMultiplier > 1 ? damageMultiplier : 1;
+const multiplyDice = (formula, factor) => {
+  if (factor <= 1) return formula;
+  return String(formula).replace(/(^|[^a-zA-Z0-9_.])(\\d*)d(\\d+|f)/gi, (_m, prefix, countStr, faces) => {
+    const count = countStr ? Number(countStr) : 1;
+    return \`\${prefix}\${count * factor}d\${faces}\`;
+  });
+};
+
 const entries = ${JSON.stringify(entries)};
 const resolved = entries.map((entry) => {
   const mod = entry.attributeKey && actor ? readNum(entry.attributeKey) : 0;
-  let fullFormula = entry.formula;
-  if (mod > 0) fullFormula = \`\${entry.formula} + \${mod}\`;
-  else if (mod < 0) fullFormula = \`\${entry.formula} - \${Math.abs(mod)}\`;
+  const baseFormula = multiplyDice(entry.formula, mult);
+  let fullFormula = baseFormula;
+  if (mod > 0) fullFormula = \`\${baseFormula} + \${mod}\`;
+  else if (mod < 0) fullFormula = \`\${baseFormula} - \${Math.abs(mod)}\`;
   return { ...entry, fullFormula };
 });
 
@@ -1066,6 +1091,30 @@ async function openRollsDialog() {
       const savedContainer = form.querySelector(`#${MODULE_ID}-saved-container`);
       if (savedContainer) {
         savedContainer.addEventListener("click", (event) => {
+          const iconBtn = event.target?.closest?.('[data-action="pick-saved-icon"]');
+          if (iconBtn) {
+            const savedId = iconBtn.getAttribute("data-saved-id");
+            const item = loadSavedRolls().find((entry) => entry.id === savedId);
+            const FilePickerImpl =
+              foundry?.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker;
+            if (!FilePickerImpl) {
+              ui.notifications?.warn("Seletor de arquivos não disponível.");
+              return;
+            }
+            const picker = new FilePickerImpl({
+              type: "image",
+              current: item?.icon || "icons/svg/dice-target.svg",
+              callback: (path) => {
+                if (!path || !savedId) return;
+                updateSavedRollIcon(savedId, path);
+                const imgEl = iconBtn.querySelector(`.${MODULE_ID}-saved-icon`);
+                if (imgEl) imgEl.src = path;
+              }
+            });
+            void picker.browse();
+            return;
+          }
+
           const vdBtn = event.target?.closest?.('[data-action="toggle-saved-vd"]');
           if (vdBtn) {
             const toggle = vdBtn.closest(`.${MODULE_ID}-saved-vd-toggle`);
@@ -1079,6 +1128,23 @@ async function openRollsDialog() {
             if (!wasSelected) {
               vdBtn.classList.add("is-selected");
               vdBtn.setAttribute("aria-pressed", "true");
+            }
+            return;
+          }
+
+          const multBtn = event.target?.closest?.('[data-action="toggle-saved-mult"]');
+          if (multBtn) {
+            const toggle = multBtn.closest(`.${MODULE_ID}-saved-mult-toggle`);
+            const wasSelected = multBtn.classList.contains("is-selected");
+            if (toggle) {
+              for (const btn of toggle.querySelectorAll(`.${MODULE_ID}-saved-mult-btn`)) {
+                btn.classList.remove("is-selected");
+                btn.setAttribute("aria-pressed", "false");
+              }
+            }
+            if (!wasSelected) {
+              multBtn.classList.add("is-selected");
+              multBtn.setAttribute("aria-pressed", "true");
             }
             return;
           }
@@ -1110,9 +1176,18 @@ async function openRollsDialog() {
             selectedVd === "advantage" || selectedVd === "disadvantage"
               ? selectedVd
               : "normal";
+          const selectedMult = itemEl
+            ?.querySelector(`.${MODULE_ID}-saved-mult-btn.is-selected`)
+            ?.getAttribute("data-mult");
+          const damageMultiplier = Number(selectedMult) || 1;
 
           const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-          void runAction(() => new AsyncFunction("rollMode", item.command)(rollMode));
+          void runAction(() =>
+            new AsyncFunction("rollMode", "damageMultiplier", item.command)(
+              rollMode,
+              damageMultiplier
+            )
+          );
         });
       }
 
