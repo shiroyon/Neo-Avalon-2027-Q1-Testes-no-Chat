@@ -199,7 +199,51 @@ function removeSavedRoll(id) {
   saveRollsList(list);
 }
 
+function buildSavedD20Preview({ attrKey, trainingKey, useHalfLevel, manualBonus }) {
+  const tags = [];
+  if (attrKey && attrKey !== "none") {
+    tags.push(`[${D20_ATTRIBUTES[attrKey] ?? attrKey}]`);
+  }
+  if (trainingKey && trainingKey !== "untrained") {
+    tags.push(`[${TRAINING_TIERS[trainingKey]?.label ?? trainingKey}]`);
+  }
+  if (useHalfLevel) {
+    tags.push("[1/2 Nível]");
+  }
+  if (manualBonus) {
+    tags.push(`[Bônus Manual ${formatPositiveSigned(manualBonus)}]`);
+  }
+  return tags.join(" ");
+}
+
+function buildSavedDamagePreview(entries) {
+  return entries
+    .map((entry) => {
+      if (entry.attributeKey) {
+        const attrLabel = ATTRIBUTES[entry.attributeKey] ?? entry.attributeKey;
+        return `${entry.formula} [${attrLabel}, ${entry.damageType}]`;
+      }
+      return `${entry.formula} [${entry.damageType}]`;
+    })
+    .join(", ");
+}
+
+function isSavedDamageItem(item) {
+  return item.type === "damage" || (!item.type && item.icon === "icons/svg/sword.svg");
+}
+
 function renderSavedRollItemHtml(item) {
+  const isDamage = isSavedDamageItem(item);
+  const vdToggleHtml = isDamage
+    ? ""
+    : `
+        <div class="${MODULE_ID}-saved-vd-toggle" data-saved-id="${escapeHtml(item.id)}" role="group" aria-label="Vantagem ou Desvantagem">
+          <button type="button" class="${MODULE_ID}-saved-vd-btn" data-action="toggle-saved-vd" data-vd="advantage" data-saved-id="${escapeHtml(item.id)}" aria-pressed="false" title="Vantagem (2d20kh)">V</button>
+          <span class="${MODULE_ID}-saved-vd-sep" aria-hidden="true"></span>
+          <button type="button" class="${MODULE_ID}-saved-vd-btn" data-action="toggle-saved-vd" data-vd="disadvantage" data-saved-id="${escapeHtml(item.id)}" aria-pressed="false" title="Desvantagem (2d20kl)">D</button>
+        </div>
+      `;
+
   return `
     <div class="${MODULE_ID}-saved-item" data-saved-id="${escapeHtml(item.id)}">
       <img class="${MODULE_ID}-saved-icon" src="${escapeHtml(item.icon || "icons/svg/dice-target.svg")}" alt="" />
@@ -214,6 +258,7 @@ function renderSavedRollItemHtml(item) {
         <button type="button" class="${MODULE_ID}-saved-run" data-action="run-saved-roll" data-saved-id="${escapeHtml(item.id)}">
           <i class="fa-solid fa-dice-d20"></i> Rolar
         </button>
+        ${vdToggleHtml}
       </div>
     </div>
   `;
@@ -221,9 +266,8 @@ function renderSavedRollItemHtml(item) {
 
 function renderSavedRollsHtml() {
   const list = loadSavedRolls();
-  const isDamage = (item) => item.type === "damage" || (!item.type && item.icon === "icons/svg/sword.svg");
-  const d20List = list.filter((item) => !isDamage(item));
-  const damageList = list.filter((item) => isDamage(item));
+  const d20List = list.filter((item) => !isSavedDamageItem(item));
+  const damageList = list.filter((item) => isSavedDamageItem(item));
 
   const d20Content =
     d20List.length > 0
@@ -290,8 +334,6 @@ function buildD20MacroCommand({
   trainingLabel,
   trainingMultiplier,
   useHalfLevel,
-  dice,
-  modeLabel,
   manualBonus,
   customLabel
 }) {
@@ -307,6 +349,14 @@ const readNum = (key) => {
   return Number.isFinite(n) ? n : 0;
 };
 
+const activeMode = typeof rollMode === "string" ? rollMode : "normal";
+const modeMap = {
+  normal: { label: "Normal (1d20)", dice: "1d20" },
+  advantage: { label: "Vantagem (2d20kh)", dice: "2d20kh" },
+  disadvantage: { label: "Desvantagem (2d20kl)", dice: "2d20kl" }
+};
+const selectedMode = modeMap[activeMode] ?? modeMap.normal;
+
 const attrKey = ${JSON.stringify(attrKey)};
 const attrVal = attrKey === "none" ? 0 : readNum(attrKey);
 const bt = readNum("bt");
@@ -314,7 +364,7 @@ const trainingVal = bt * ${JSON.stringify(trainingMultiplier)};
 const halfLevelVal = ${JSON.stringify(useHalfLevel)} ? Math.floor(readNum("nvtotal") / 2) : 0;
 const manualBonus = ${JSON.stringify(manualBonus)};
 
-const parts = [${JSON.stringify(dice)}];
+const parts = [selectedMode.dice];
 const mods = [
   { value: attrVal, tag: ${JSON.stringify(attrLabel)} },
   { value: trainingVal, tag: ${JSON.stringify(trainingLabel)} },
@@ -331,7 +381,7 @@ const roll = new Roll(parts.join(" "));
 await roll.evaluate();
 await roll.toMessage({
   speaker: ChatMessage.getSpeaker({ actor }),
-  flavor: \`<strong>${escapeHtml(customLabel)}</strong> <small>(${escapeHtml(modeLabel)})</small>\`
+  flavor: \`<strong>${escapeHtml(customLabel)}</strong> <small>(\${selectedMode.label})</small>\`
 });`;
 }
 
@@ -874,7 +924,9 @@ async function openRollsDialog() {
       title: "Rolamentos",
       icon: "fa-solid fa-dice-d20"
     },
-    position: { width: 420 },
+    position: {
+      width: defaultTab === "saved" ? 700 : defaultTab === "damage" ? 590 : 420
+    },
     content: dialogContent,
     rejectClose: false,
     buttons: [
@@ -935,24 +987,26 @@ async function openRollsDialog() {
 
           const attrKey = getFormVal("d20_attribute") || "none";
           const trainingKey = getFormVal("d20_training") || "untrained";
-          const modeKey = getFormVal("d20_mode") || "normal";
+          const useHalfLevel = Boolean(getFormVal("d20_useHalfLevel"));
+          const manualBonus = Number(getFormVal("d20_bonus")) || 0;
           const tier = TRAINING_TIERS[trainingKey] ?? TRAINING_TIERS.untrained;
-          const mode = ROLL_MODES[modeKey] ?? ROLL_MODES.normal;
 
           const command = buildD20MacroCommand({
             attrKey,
             attrLabel: D20_ATTRIBUTES[attrKey] ?? attrKey,
             trainingLabel: tier.label,
             trainingMultiplier: tier.multiplier,
-            useHalfLevel: Boolean(getFormVal("d20_useHalfLevel")),
-            dice: mode.dice,
-            modeLabel: mode.label,
-            manualBonus: Number(getFormVal("d20_bonus")) || 0,
+            useHalfLevel,
+            manualBonus,
             customLabel
           });
 
-          const previewFormula =
-            form.querySelector('[data-preview="d20"]')?.textContent?.trim() || "";
+          const previewFormula = buildSavedD20Preview({
+            attrKey,
+            trainingKey,
+            useHalfLevel,
+            manualBonus
+          });
 
           addSavedRoll({
             type: "d20",
@@ -994,8 +1048,7 @@ async function openRollsDialog() {
             customLabel
           });
 
-          const previewFormula =
-            form.querySelector('[data-preview="damage"]')?.textContent?.trim() || "";
+          const previewFormula = buildSavedDamagePreview(validEntries);
 
           addSavedRoll({
             type: "damage",
@@ -1013,6 +1066,23 @@ async function openRollsDialog() {
       const savedContainer = form.querySelector(`#${MODULE_ID}-saved-container`);
       if (savedContainer) {
         savedContainer.addEventListener("click", (event) => {
+          const vdBtn = event.target?.closest?.('[data-action="toggle-saved-vd"]');
+          if (vdBtn) {
+            const toggle = vdBtn.closest(`.${MODULE_ID}-saved-vd-toggle`);
+            const wasSelected = vdBtn.classList.contains("is-selected");
+            if (toggle) {
+              for (const btn of toggle.querySelectorAll(`.${MODULE_ID}-saved-vd-btn`)) {
+                btn.classList.remove("is-selected");
+                btn.setAttribute("aria-pressed", "false");
+              }
+            }
+            if (!wasSelected) {
+              vdBtn.classList.add("is-selected");
+              vdBtn.setAttribute("aria-pressed", "true");
+            }
+            return;
+          }
+
           const deleteBtn = event.target?.closest?.('[data-action="delete-saved-roll"]');
           if (deleteBtn) {
             const savedId = deleteBtn.getAttribute("data-saved-id");
@@ -1031,8 +1101,18 @@ async function openRollsDialog() {
           const savedId = runBtn.getAttribute("data-saved-id");
           const item = loadSavedRolls().find((entry) => entry.id === savedId);
           if (!item?.command) return;
+
+          const itemEl = runBtn.closest(`.${MODULE_ID}-saved-item`);
+          const selectedVd = itemEl
+            ?.querySelector(`.${MODULE_ID}-saved-vd-btn.is-selected`)
+            ?.getAttribute("data-vd");
+          const rollMode =
+            selectedVd === "advantage" || selectedVd === "disadvantage"
+              ? selectedVd
+              : "normal";
+
           const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-          void runAction(() => new AsyncFunction(item.command)());
+          void runAction(() => new AsyncFunction("rollMode", item.command)(rollMode));
         });
       }
 
@@ -1136,7 +1216,7 @@ async function openRollsDialog() {
         }
         if (typeof dialog?.setPosition === "function") {
           dialog.setPosition({
-            width: tabId === "damage" ? 590 : 420,
+            width: tabId === "saved" ? 700 : tabId === "damage" ? 590 : 420,
             height: "auto"
           });
         }
