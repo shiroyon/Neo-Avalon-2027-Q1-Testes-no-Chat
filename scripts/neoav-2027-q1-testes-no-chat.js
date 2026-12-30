@@ -1188,10 +1188,19 @@ async function openRollsDialog() {
             if (!item?.command) return;
 
             const { rollMode, damageMultiplier } = readSavedItemState(exportBtn);
+            let macroTag = "";
+            if (isSavedDamageItem(item)) {
+              if (damageMultiplier > 1) macroTag = `[Crítico x${damageMultiplier}]`;
+            } else {
+              if (rollMode === "advantage") macroTag = "[Vantagem]";
+              else if (rollMode === "disadvantage") macroTag = "[Desvantagem]";
+            }
+            const macroName = macroTag ? `${item.label} ${macroTag}` : item.label;
+
             const macroCommand = `const rollMode = ${JSON.stringify(rollMode)};\nconst damageMultiplier = ${JSON.stringify(damageMultiplier)};\n${item.command}`;
             void runAction(() =>
               createAndAssignHotbarMacro(
-                item.label,
+                macroName,
                 macroCommand,
                 item.icon || "icons/svg/dice-target.svg"
               )
